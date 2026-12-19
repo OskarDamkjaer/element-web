@@ -878,6 +878,36 @@ describe("EventTile", () => {
             expect(screen.getByRole("button", { name: /reacted with 👍/ })).toBeInTheDocument();
         });
 
+        it.each(["feature_image_packs", "feature_render_reaction_images"])(
+            "renders reactions with mxc:// keys as images with %s",
+            (feature) => {
+                vi.spyOn(SettingsStore, "getValue").mockImplementation((settingName) => settingName === feature);
+                const key = "mxc://example.org/wave";
+                const bobReaction = makeReactionEvent(room.roomId, mxEvent.getId()!, "@bob:example.org", key);
+                const getRelationsForEvent = vi.fn().mockReturnValue(makeRelations(new Map([[key, [bobReaction]]])));
+
+                getComponent({ showReactions: true, getRelationsForEvent }, TimelineRenderingType.Room, {
+                    canReact: true,
+                });
+
+                const button = screen.getByRole("button", { name: /@bob:example\.org reacted with/ });
+                expect(button.querySelector("img")?.getAttribute("src")).toContain("/example.org/wave");
+            },
+        );
+
+        it("does not render reactions with mxc:// keys as images with both features off", () => {
+            const key = "mxc://example.org/wave";
+            const bobReaction = makeReactionEvent(room.roomId, mxEvent.getId()!, "@bob:example.org", key);
+            const getRelationsForEvent = vi.fn().mockReturnValue(makeRelations(new Map([[key, [bobReaction]]])));
+
+            getComponent({ showReactions: true, getRelationsForEvent }, TimelineRenderingType.Room, {
+                canReact: true,
+            });
+
+            const button = screen.getByRole("button", { name: /@bob:example\.org reacted with/ });
+            expect(button.querySelector("img")).toBeNull();
+        });
+
         it("detects the current user's reaction when rendering relation groups", () => {
             const ownReaction = makeReactionEvent(room.roomId, mxEvent.getId()!, client.getSafeUserId(), "👍");
             const getRelationsForEvent = vi.fn().mockReturnValue(

@@ -231,7 +231,9 @@ export function ReactionsRowAdapter({
     }, [mxEvent, vm]);
 
     const snapshot = useViewModel(vm);
-    const customReactionImagesEnabled = SettingsStore.getValue("feature_render_reaction_images");
+    // Image packs use `mxc://` URLs as reaction keys, which only make sense shown as images.
+    const customReactionImagesEnabled =
+        SettingsStore.getValue("feature_render_reaction_images") || SettingsStore.getValue("feature_image_packs");
     const items = useMemo((): JSX.Element[] | undefined => {
         const mappedItems = reactionGroups.map(({ content, events }) => {
             // Deduplicate reaction events by sender per Matrix spec.
