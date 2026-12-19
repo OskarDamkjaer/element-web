@@ -21,7 +21,7 @@ const STICKER = Buffer.from(
 test.describe("Image packs", () => {
     // These tests load authenticated media, which needs the service worker. WebKit runs without one unless a
     // test asks for it (see playwright.config.ts).
-    test.use({ serviceWorkers: "allow", labsFlags: ["feature_image_packs"] });
+    test.use({ serviceWorkers: "allow" });
 
     test.beforeEach(async ({ app, user }) => {
         const roomId = await app.client.createRoom({ name: "Image packs" });

@@ -67,6 +67,13 @@ describe("Settings", () => {
         });
     });
 
+    describe("feature_image_packs", () => {
+        it("is on by default and not listed in Labs", () => {
+            expect(SettingsStore.getValue("feature_image_packs")).toBe(true);
+            expect(SettingsStore.getFeatureSettingNames()).not.toContain("feature_image_packs");
+        });
+    });
+
     describe("feature_retention", () => {
         afterEach(async () => {
             await SettingsStore.setValue("feature_simplified_sliding_sync", null, SettingLevel.DEVICE, null);

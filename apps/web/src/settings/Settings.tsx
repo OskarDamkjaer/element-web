@@ -231,7 +231,6 @@ export interface Settings {
     "feature_matrixrtc_slots": IFeature;
     "feature_location_share_live": IFeature;
     "feature_render_reaction_images": IFeature;
-    "feature_image_packs": IFeature;
     "feature_retention": IFeature;
     "feature_new_timeline": IFeature;
     "feature_ask_to_join": IFeature;
@@ -241,6 +240,7 @@ export interface Settings {
     "feature_multi_select_forward": IFeature;
     // These are in the feature namespace but aren't actually features
     "feature_hidebold": IBaseSetting<boolean>;
+    "feature_image_packs": IBaseSetting<boolean>;
 
     "useOnlyCurrentProfiles": IBaseSetting<boolean>;
     "mjolnirRooms": IBaseSetting<string[]>;
@@ -668,14 +668,13 @@ export const SETTINGS: Settings = {
         supportedLevelsAreOrdered: true,
         default: false,
     },
+    // On for everyone and kept out of Labs. config.json can still turn it off.
     "feature_image_packs": {
-        isFeature: true,
-        labsGroup: LabGroup.Messaging,
         displayName: _td("labs|image_packs"),
         description: _td("labs|image_packs_description"),
         supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS_WITH_CONFIG_PRIORITISED,
         supportedLevelsAreOrdered: true,
-        default: false,
+        default: true,
     },
     "feature_new_timeline": {
         supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS_WITH_CONFIG_PRIORITISED,
