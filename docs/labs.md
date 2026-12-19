@@ -146,3 +146,9 @@ Supported formats:
 - M4A, MP3, FLAC and WAV audio
 
 Other files are uploaded unchanged.
+
+## Custom emoji and stickers (`feature_image_packs`)
+
+Adds [image packs](https://spec.matrix.org/v1.19/client-server-api/#image-packs). Custom emoji from the packs of the
+room, its canonical spaces and the packs you enabled in all rooms are suggested when typing `:` and offered in the
+reaction picker. Stickers from the packs can be sent from the sticker picker, and room settings list the room's packs.
