@@ -9,6 +9,7 @@ Please see LICENSE files in the repository root for full details.
 import { type ActionPayload } from "../payloads";
 import { type Action } from "../actions";
 import { type TimelineRenderingType } from "../../contexts/RoomContext";
+import { type ImagePackImage } from "../../imagepacks/ImagePack";
 
 export enum ComposerType {
     Send = "send",
@@ -29,4 +30,12 @@ interface IComposerInsertPlaintextPayload extends IBaseComposerInsertPayload {
     text: string;
 }
 
-export type ComposerInsertPayload = IComposerInsertMentionPayload | IComposerInsertPlaintextPayload;
+interface IComposerInsertEmoticonPayload extends IBaseComposerInsertPayload {
+    /** The custom emoticon to insert. Composers that can't show it insert its shortcode in colons. */
+    emoticon: ImagePackImage;
+}
+
+export type ComposerInsertPayload =
+    | IComposerInsertMentionPayload
+    | IComposerInsertPlaintextPayload
+    | IComposerInsertEmoticonPayload;

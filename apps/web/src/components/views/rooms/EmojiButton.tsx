@@ -7,7 +7,8 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import classNames from "classnames";
-import React, { type JSX, useContext } from "react";
+import React, { type JSX, useContext, useMemo } from "react";
+import type { CustomEmojiCategory } from "@element-hq/web-shared-components";
 import { ReactionIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
 
 import { _t } from "../../../languageHandler";
@@ -16,14 +17,31 @@ import { CollapsibleButton, OverflowMenuContext } from "./CollapsibleButton";
 import { EmojiPickerWithRecents } from "../../../emojipicker/EmojiPickerWithRecents";
 
 interface IEmojiButtonProps {
-    addEmoji: (unicode: string) => boolean;
+    /**
+     * Called with the chosen emoji: a unicode emoji, or the key of a custom emoji.
+     */
+    addEmoji: (emoji: string) => boolean;
+    /**
+     * Gets the categories of custom emoji to offer, such as the emoticons of image packs. Called when the picker opens.
+     */
+    getCustomCategories?: () => CustomEmojiCategory[] | undefined;
     menuPosition?: MenuProps;
     className?: string;
 }
 
-export function EmojiButton({ addEmoji, menuPosition, className }: IEmojiButtonProps): JSX.Element {
+export function EmojiButton({
+    addEmoji,
+    getCustomCategories,
+    menuPosition,
+    className,
+}: IEmojiButtonProps): JSX.Element {
     const overflowMenuCloser = useContext(OverflowMenuContext);
     const [menuDisplayed, button, openMenu, closeMenu] = useContextMenu();
+    // Read when the picker opens, so that it doesn't change while it is open.
+    const customCategories = useMemo(
+        () => (menuDisplayed ? getCustomCategories?.() : undefined),
+        [menuDisplayed, getCustomCategories],
+    );
 
     let contextMenu: React.ReactElement | null = null;
     if (menuDisplayed && button.current) {
@@ -35,7 +53,11 @@ export function EmojiButton({ addEmoji, menuPosition, className }: IEmojiButtonP
 
         contextMenu = (
             <ContextMenu {...position} onFinished={onFinished} managed={false} focusLock>
-                <EmojiPickerWithRecents onChoose={addEmoji} onFinished={onFinished} />
+                <EmojiPickerWithRecents
+                    onChoose={addEmoji}
+                    onFinished={onFinished}
+                    customCategories={customCategories}
+                />
             </ContextMenu>
         );
     }

@@ -17,10 +17,7 @@ import { Action } from "../../../dispatcher/actions";
 import RoomContext from "../../../contexts/RoomContext";
 import { type FocusComposerPayload } from "../../../dispatcher/payloads/FocusComposerPayload";
 import { EmojiPickerWithRecents } from "../../../emojipicker/EmojiPickerWithRecents";
-import SettingsStore from "../../../settings/SettingsStore";
-import { getAvailableImagePacks } from "../../../imagepacks/getAvailableImagePacks";
-import { isPackUsableAs } from "../../../imagepacks/ImagePack";
-import { getEmoticonThumbnailUrl } from "../../../imagepacks/getEmoticonThumbnailUrl";
+import { getEmoticonCategories } from "../../../imagepacks/getEmoticonCategories";
 import { REACTION_SHORTCODE_KEY } from "../../../viewmodels/room/timeline/event-tile/reactions/reactionShortcode";
 
 interface IProps {
@@ -92,23 +89,8 @@ class ReactionPicker extends React.Component<IProps, IState> {
      * Reacting with one uses its `mxc://` URL as the reaction key.
      */
     private getCustomCategories(): CustomEmojiCategory[] | undefined {
-        if (!SettingsStore.getValue("feature_image_packs")) return undefined;
-        const client = MatrixClientPeg.safeGet();
-        const room = client.getRoom(this.props.mxEvent.getRoomId());
-        if (!room) return undefined;
-
-        return getAvailableImagePacks(room)
-            .filter((pack) => isPackUsableAs(pack, "emoticon"))
-            .map((pack) => ({
-                id: `${pack.roomId} ${pack.stateKey}`,
-                name: pack.displayName ?? pack.stateKey,
-                emojis: pack.images.map((image) => ({
-                    key: image.url,
-                    shortcode: image.shortcode,
-                    src: getEmoticonThumbnailUrl(image.url, client) ?? "",
-                    label: image.body,
-                })),
-            }));
+        const room = MatrixClientPeg.safeGet().getRoom(this.props.mxEvent.getRoomId());
+        return room ? getEmoticonCategories(room) : undefined;
     }
 
     private onReactionsChange = (): void => {

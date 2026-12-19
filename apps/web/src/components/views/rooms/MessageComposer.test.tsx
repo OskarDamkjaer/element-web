@@ -45,8 +45,11 @@ import { SDKContextClass } from "../../../contexts/SDKContextClass.ts";
 import { UIFeature } from "../../../settings/UIFeature";
 import { getAvailableImagePacks } from "../../../imagepacks/getAvailableImagePacks";
 import { type ImagePack } from "../../../imagepacks/ImagePack";
+import { EmojiPickerWithRecents } from "../../../emojipicker/EmojiPickerWithRecents";
 
 vi.mock("../../../imagepacks/getAvailableImagePacks", () => ({ getAvailableImagePacks: vi.fn().mockReturnValue([]) }));
+// The picker itself is tested in shared-components; here we check what the composer gives it.
+vi.mock("../../../emojipicker/EmojiPickerWithRecents", () => ({ EmojiPickerWithRecents: vi.fn(() => null) }));
 
 const openStickerPicker = async (): Promise<void> => {
     await userEvent.click(screen.getByLabelText("More options"));
@@ -298,6 +301,56 @@ describe("MessageComposer", () => {
                 wrapAndRender({ room });
                 await userEvent.click(screen.getByLabelText("More options"));
                 expect(screen.queryByLabelText("Sticker")).not.toBeInTheDocument();
+            });
+        });
+
+        describe("with custom emoticons", () => {
+            const wave = { shortcode: "wave", url: "mxc://server/wave", body: "A waving cat" };
+
+            /** Open the emoji picker and get the props the composer gives it. */
+            async function openEmojiPicker(): Promise<React.ComponentProps<typeof EmojiPickerWithRecents>> {
+                await userEvent.click(await screen.findByRole("button", { name: "Emoji" }));
+                return vi.mocked(EmojiPickerWithRecents).mock.lastCall![0];
+            }
+
+            beforeEach(() => {
+                const realGetValue = SettingsStore.getValue;
+                vi.spyOn(SettingsStore, "getValue").mockImplementation((name, roomId) =>
+                    name === "feature_image_packs" ? true : realGetValue(name, roomId),
+                );
+                vi.mocked(getAvailableImagePacks).mockReturnValue([
+                    { roomId: room.roomId, stateKey: "", usage: [], images: [wave], isEnabledGlobally: false },
+                ]);
+            });
+
+            afterEach(() => {
+                vi.mocked(SettingsStore.getValue).mockRestore();
+                vi.mocked(getAvailableImagePacks).mockReturnValue([]);
+            });
+
+            it("inserts the one chosen in the emoji picker as an emoticon", async () => {
+                const dispatchSpy = vi.spyOn(dis, "dispatch");
+                wrapAndRender({ room });
+                const props = await openEmojiPicker();
+                expect(props.customCategories?.[0].emojis.map((emoji) => emoji.key)).toEqual([wave.url]);
+
+                act(() => void props.onChoose(wave.url));
+
+                expect(dispatchSpy).toHaveBeenCalledWith({
+                    action: Action.ComposerInsert,
+                    emoticon: wave,
+                    timelineRenderingType: TimelineRenderingType.Room,
+                });
+            });
+
+            it("doesn't offer them in the rich text editor, which can't insert them", async () => {
+                await SettingsStore.setValue("feature_wysiwyg_composer", null, SettingLevel.DEVICE, true);
+                try {
+                    wrapAndRender({ room });
+                    expect((await openEmojiPicker()).customCategories).toBeUndefined();
+                } finally {
+                    await SettingsStore.setValue("feature_wysiwyg_composer", null, SettingLevel.DEVICE, false);
+                }
             });
         });
 

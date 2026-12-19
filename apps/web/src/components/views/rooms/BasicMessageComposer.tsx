@@ -13,6 +13,7 @@ import EMOTICON_REGEX from "emojibase-regex/emoticon";
 import { logger } from "matrix-js-sdk/src/logger";
 import { EMOTICON_TO_EMOJI } from "@matrix-org/emojibase-bindings";
 import { isLinkable } from "@element-hq/web-shared-components";
+import { getEmoticonAltText, type ImagePackImage } from "../../../imagepacks/ImagePack";
 
 import type EditorModel from "../../../editor/model";
 import HistoryManager from "../../../editor/history";
@@ -932,6 +933,22 @@ export default class BasicMessageEditor extends React.Component<IProps, IState> 
         const position = model.positionForOffset(caret.offset, caret.atNodeEnd);
         void model.transform(() => {
             const addedLen = model.insert(partCreator.plainWithEmoji(text), position);
+            return model.positionForOffset(caret.offset + addedLen, true);
+        });
+    }
+
+    /**
+     * Insert a custom emoticon at the caret.
+     */
+    public insertEmoticon(image: ImagePackImage): void {
+        this.modifiedFlag = true;
+        const { model } = this.props;
+        const { partCreator } = model;
+        const caret = this.getCaret();
+        const position = model.positionForOffset(caret.offset, caret.atNodeEnd);
+        void model.transform(() => {
+            const part = partCreator.emoticon(image.shortcode, image.url, getEmoticonAltText(image));
+            const addedLen = model.insert([part], position);
             return model.positionForOffset(caret.offset + addedLen, true);
         });
     }

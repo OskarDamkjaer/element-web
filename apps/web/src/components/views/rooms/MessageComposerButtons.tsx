@@ -24,7 +24,7 @@ import {
     StickerIcon,
     TextFormattingIcon,
 } from "@vector-im/compound-design-tokens/assets/web/icons";
-import { UploadButton, useViewModel } from "@element-hq/web-shared-components";
+import { type CustomEmojiCategory, UploadButton, useViewModel } from "@element-hq/web-shared-components";
 
 import { _t } from "../../../languageHandler";
 import { CollapsibleButton, OverflowMenuContext } from "./CollapsibleButton";
@@ -48,6 +48,8 @@ import { useRoomUploadViewModel } from "../../../viewmodels/room/RoomUploadViewM
 
 interface IProps {
     addEmoji: (emoji: string) => boolean;
+    /** Gets the categories of custom emoji that the emoji picker offers besides the unicode ones. */
+    getCustomEmojiCategories?: () => CustomEmojiCategory[] | undefined;
     haveRecording: boolean;
     isMenuOpen: boolean;
     isStickerPickerOpen: boolean;
@@ -169,6 +171,7 @@ function emojiButton(props: IProps): ReactElement {
         <EmojiButton
             key="emoji_button"
             addEmoji={props.addEmoji}
+            getCustomCategories={props.getCustomEmojiCategories}
             menuPosition={props.menuPosition}
             className="mx_MessageComposer_button"
         />

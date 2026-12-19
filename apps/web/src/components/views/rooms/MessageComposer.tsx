@@ -19,7 +19,7 @@ import {
 import { Tooltip } from "@vector-im/compound-web";
 import { logger } from "matrix-js-sdk/src/logger";
 import { LockOffIcon, SendSolidIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
-import { useCreateAutoDisposedViewModel } from "@element-hq/web-shared-components";
+import { type CustomEmojiCategory, useCreateAutoDisposedViewModel } from "@element-hq/web-shared-components";
 
 import { _t } from "../../../languageHandler";
 import { MatrixClientPeg } from "../../../MatrixClientPeg";
@@ -58,7 +58,8 @@ import {
 } from "../../../contexts/MatrixClientContext";
 import { UIFeature } from "../../../settings/UIFeature";
 import { getAvailableImagePacks } from "../../../imagepacks/getAvailableImagePacks";
-import { isPackUsableAs } from "../../../imagepacks/ImagePack";
+import { type ImagePackImage, isPackUsableAs } from "../../../imagepacks/ImagePack";
+import { getEmoticonCategories } from "../../../imagepacks/getEmoticonCategories";
 import { formatTimeLeft } from "../../../DateUtils";
 import RoomReplacedSvg from "../../../../res/img/room_replaced.svg";
 import { MessageComposerUrlPreviewWrapper } from "./MessageComposerUrlPreview";
@@ -394,12 +395,29 @@ export class MessageComposer extends React.Component<IProps, IState> {
     };
 
     private addEmoji = (emoji: string): boolean => {
+        // The custom emoticons of the emoji picker go by the URL of their image
+        const emoticon = emoji.startsWith("mxc://") ? this.findEmoticon(emoji) : undefined;
         dis.dispatch<ComposerInsertPayload>({
             action: Action.ComposerInsert,
-            text: emoji,
+            ...(emoticon ? { emoticon } : { text: emoji }),
             timelineRenderingType: this.context.timelineRenderingType,
         });
         return true;
+    };
+
+    private findEmoticon(url: string): ImagePackImage | undefined {
+        return getAvailableImagePacks(this.props.room)
+            .filter((pack) => isPackUsableAs(pack, "emoticon"))
+            .flatMap((pack) => pack.images)
+            .find((image) => image.url === url);
+    }
+
+    /**
+     * Get the custom emoticons that the emoji picker offers. The rich text editor can't insert them, so it gets none.
+     */
+    private getEmoticonCategories = (): CustomEmojiCategory[] | undefined => {
+        if (this.state.isWysiwygLabEnabled) return undefined;
+        return getEmoticonCategories(this.props.room);
     };
 
     private sendMessage = async (): Promise<void> => {
@@ -723,6 +741,7 @@ export class MessageComposer extends React.Component<IProps, IState> {
                             {canSendMessages && (
                                 <MessageComposerButtons
                                     addEmoji={this.addEmoji}
+                                    getCustomEmojiCategories={this.getEmoticonCategories}
                                     haveRecording={this.state.haveRecording}
                                     isMenuOpen={this.state.isMenuOpen}
                                     isStickerPickerOpen={this.state.isStickerPickerOpen}

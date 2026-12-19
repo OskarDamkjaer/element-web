@@ -10,7 +10,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
-import { fireEvent, render, waitFor } from "test-utils-rtl";
+import { act, fireEvent, render, screen, waitFor } from "test-utils-rtl";
 import { type MatrixClient, MsgType } from "matrix-js-sdk/src/matrix";
 import userEvent from "@testing-library/user-event";
 import { createTestClient, mkEvent, mkStubRoom, stubClient, mockPlatformPeg, tearDownAfterTest } from "test-utils";
@@ -26,6 +26,8 @@ import defaultDispatcher from "../../../dispatcher/dispatcher";
 import DocumentOffset from "../../../editor/offset";
 import { Layout } from "../../../settings/enums/Layout";
 import { doMaybeLocalRoomAction } from "../../../utils/local-room";
+import { Action } from "../../../dispatcher/actions";
+import { ComposerType } from "../../../dispatcher/payloads/ComposerInsertPayload";
 import { ScopedRoomContextProvider } from "../../../contexts/ScopedRoomContext.tsx";
 import { SDKContextClass } from "../../../contexts/SDKContextClass";
 import { RoomUploadContextProvider } from "../../../viewmodels/room/RoomUploadViewModel.tsx";
@@ -217,6 +219,26 @@ describe("<SendMessageComposer/>", () => {
                 ),
             });
         };
+
+        it("inserts a custom emoticon as an image", async () => {
+            getComponent();
+            // The dispatcher is stubbed in these tests, so go around the stub to reach the composer
+            const dispatch = Object.getPrototypeOf(defaultDispatcher).dispatch.bind(defaultDispatcher);
+            act(() => {
+                dispatch(
+                    {
+                        action: Action.ComposerInsert,
+                        emoticon: { shortcode: "wave", url: "mxc://server/wave", body: "A waving cat" },
+                        timelineRenderingType: TimelineRenderingType.Room,
+                        composerType: ComposerType.Send,
+                    },
+                    true,
+                );
+            });
+
+            const img = await screen.findByRole("img", { name: "A waving cat" });
+            expect(img.closest("span")).toHaveTextContent(":wave:");
+        });
 
         it("renders text and placeholder correctly", () => {
             const { container } = getComponent({ placeholder: "placeholder string" });
