@@ -15,7 +15,7 @@ import { makeGenericPermalink } from "../utils/permalinks/Permalinks";
 import type EditorModel from "./model";
 import SettingsStore from "../settings/SettingsStore";
 import SdkConfig from "../SdkConfig";
-import { Type } from "./parts";
+import { type Part, Type } from "./parts";
 
 export function mdSerialize(model: EditorModel): string {
     return model.parts.reduce((html, part) => {
@@ -164,24 +164,26 @@ export function htmlSerializeFromMdIfNeeded(md: string, { forceHTML = false } = 
 }
 
 export function textSerialize(model: EditorModel): string {
-    return model.parts.reduce((text, part) => {
-        switch (part.type) {
-            case Type.Newline:
-                return text + "\n";
-            case Type.Plain:
-            case Type.Emoji:
-            case Type.Command:
-            case Type.PillCandidate:
-            case Type.AtRoomPill:
-                return text + part.text;
-            case Type.RoomPill:
-                // Here we use the resourceId for compatibility with non-rich text clients
-                // See https://github.com/vector-im/element-web/issues/16660
-                return text + part.resourceId;
-            case Type.UserPill:
-                return text + part.text;
-        }
-    }, "");
+    return model.parts.map(textSerializePart).join("");
+}
+
+function textSerializePart(part: Part): string {
+    switch (part.type) {
+        case Type.Newline:
+            return "\n";
+        case Type.Plain:
+        case Type.Emoji:
+        case Type.Command:
+        case Type.PillCandidate:
+        case Type.AtRoomPill:
+            return part.text;
+        case Type.RoomPill:
+            // Here we use the resourceId for compatibility with non-rich text clients
+            // See https://github.com/vector-im/element-web/issues/16660
+            return part.resourceId;
+        case Type.UserPill:
+            return part.text;
+    }
 }
 
 export function containsEmote(model: EditorModel): boolean {
