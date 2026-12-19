@@ -7,7 +7,7 @@ Please see LICENSE in the repository root for full details.
 
 import { sortBy, uniqBy } from "lodash";
 import { EventType, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk/src/matrix";
-import { KnownMembership } from "matrix-js-sdk/src/types";
+import { type ImageInfo, KnownMembership } from "matrix-js-sdk/src/types";
 
 import { IMAGE_PACK_ROOMS_EVENT_TYPE, ROOM_IMAGE_PACK_EVENT_TYPE } from "../@types/image-packs";
 import { filterBoolean } from "../utils/arrays";
@@ -73,6 +73,11 @@ function getEnabledPacks(client: MatrixClient): Map<string, Set<string>> {
     }
     return enabledPacks;
 }
+
+// The longest description and media type of an image that is read. Longer ones are no use, and they are copied
+// into the stickers that the user sends.
+const MAX_BODY_LENGTH = 250;
+const MAX_MIMETYPE_LENGTH = 100;
 
 // How many canonical spaces up to look for packs. The spec asks for a limit.
 const MAX_CANONICAL_SPACES = 10;
@@ -149,11 +154,28 @@ function imagesFrom(images: Record<string, unknown>): ImagePackImage[] {
                 {
                     shortcode,
                     url: image.url,
-                    body: stringOrUndefined(image.body),
-                    info: isObject(image.info) ? image.info : undefined,
+                    body: stringOrUndefined(image.body)?.slice(0, MAX_BODY_LENGTH),
+                    info: infoFrom(image.info),
                 },
             ];
         });
+}
+
+/**
+ * Read the metadata of an image, keeping only the known fields. It ends up in the stickers the user sends, and
+ * whoever can change the pack could put anything in it.
+ */
+function infoFrom(info: unknown): ImageInfo | undefined {
+    if (!isObject(info)) return undefined;
+    const result: ImageInfo = {};
+    for (const key of ["w", "h", "size"] as const) {
+        const value = info[key];
+        if (typeof value === "number" && Number.isFinite(value) && value >= 0) result[key] = value;
+    }
+    if (typeof info.mimetype === "string" && info.mimetype.length <= MAX_MIMETYPE_LENGTH) {
+        result.mimetype = info.mimetype;
+    }
+    return result;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

@@ -195,6 +195,35 @@ describe("getAvailableImagePacks", () => {
         expect(getAvailableImagePacks(room, true).map((pack) => pack.stateKey)).toEqual(["empty", "valid"]);
     });
 
+    it("keeps only the known metadata of an image, and shortens a long description", () => {
+        const room = mkRoom("!room:server");
+        addPack(room, "", {
+            images: {
+                wave: {
+                    url: "mxc://server/wave",
+                    body: "a".repeat(300),
+                    info: {
+                        w: 32,
+                        h: "tall",
+                        size: -1,
+                        mimetype: "image/png",
+                        thumbnail_url: "mxc://server/other",
+                        extra: { nested: true },
+                    },
+                },
+            },
+        });
+
+        expect(getAvailableImagePacks(room)[0].images).toEqual([
+            {
+                shortcode: "wave",
+                url: "mxc://server/wave",
+                body: "a".repeat(250),
+                info: { w: 32, mimetype: "image/png" },
+            },
+        ]);
+    });
+
     it("reads the images sorted by shortcode, and the pack's metadata", () => {
         const room = mkRoom("!room:server");
         const info = { w: 32, h: 32, mimetype: "image/png" };
