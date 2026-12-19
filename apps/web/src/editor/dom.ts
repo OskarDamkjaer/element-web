@@ -213,6 +213,39 @@ function getTextNodeValue(node: Node): string {
     return nodeText;
 }
 
+/**
+ * Move a collapsed selection across the caret node that the browser would otherwise delete.
+ *
+ * A caret node only holds a placeholder character that the model doesn't see, so deleting it changes nothing and
+ * the next render puts it back: the key press seems to be ignored. Call this before the browser handles a key
+ * that deletes, so that it deletes what is on the other side of the caret node instead.
+ *
+ * @param selection - The selection in the editor.
+ * @param backwards - Whether the key deletes backwards, like Backspace, rather than forwards, like Delete.
+ */
+export function skipCaretNodeBeforeDeleting(selection: Selection, backwards: boolean): void {
+    if (!selection.isCollapsed || !selection.focusNode) return;
+    const { focusNode: node, focusOffset: offset } = selection;
+
+    let caretNode: Node | null = null;
+    if (node.nodeType === Node.TEXT_NODE && isCaretNode(node.parentElement)) {
+        // the selection is within the caret node, on the same side as its placeholder character
+        const charIndex = node.nodeValue?.indexOf(CARET_NODE_CHAR) ?? -1;
+        if (charIndex !== -1 && charIndex === (backwards ? offset - 1 : offset)) {
+            caretNode = node.parentElement;
+        }
+    } else if (node.nodeType === Node.TEXT_NODE) {
+        const atEdge = backwards ? offset === 0 : offset === node.nodeValue?.length;
+        if (atEdge) caretNode = backwards ? node.previousSibling : node.nextSibling;
+    } else {
+        caretNode = node.childNodes[backwards ? offset - 1 : offset] ?? null;
+    }
+
+    const caretText = isCaretNode(caretNode) ? caretNode.firstChild : null;
+    if (!caretText) return;
+    selection.collapse(caretText, backwards ? 0 : (caretText.nodeValue?.length ?? 0));
+}
+
 export function getRangeForSelection(editor: HTMLDivElement, model: EditorModel, selection: Selection): Range {
     const focusOffset = getSelectionOffsetAndText(editor, selection.focusNode, selection.focusOffset).offset;
     const anchorOffset = getSelectionOffsetAndText(editor, selection.anchorNode, selection.anchorOffset).offset;

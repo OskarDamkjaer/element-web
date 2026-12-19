@@ -15,7 +15,7 @@ import EditorModel from "./model";
 import { EmoticonPart, PartCreator } from "./parts";
 import { renderModel } from "./render";
 import { setSelection } from "./caret";
-import { getCaretOffsetAndText } from "./dom";
+import { getCaretOffsetAndText, skipCaretNodeBeforeDeleting } from "./dom";
 
 const IMAGE =
     "data:image/svg+xml," +
@@ -50,6 +50,11 @@ async function renderTwoEmoticons(): Promise<{ editor: HTMLDivElement; text: () 
         if (caret) setSelection(editor, model, caret);
     });
     renderModel(editor, model);
+    editor.addEventListener("keydown", (event) => {
+        if (event.key === "Backspace" || event.key === "Delete") {
+            skipCaretNodeBeforeDeleting(document.getSelection()!, event.key === "Backspace");
+        }
+    });
     editor.addEventListener("input", (event) => {
         const { caret, text } = getCaretOffsetAndText(editor, document.getSelection()!);
         void model.update(text, event.inputType, caret);
@@ -69,5 +74,14 @@ describe("custom emoticons in the composer", () => {
         await userEvent.click(editor, { position: { x: 200, y: 10 } });
         await userEvent.keyboard("k");
         expect(text()).toBe(":a::b:k");
+    });
+
+    it("deletes an emoticon with a single key press", async () => {
+        const { editor, text } = await renderTwoEmoticons();
+        editor.focus();
+        await userEvent.keyboard("{Control>}{End}{/Control}{Backspace}");
+        expect(text()).toBe(":a:");
+        await userEvent.keyboard("{Control>}{Home}{/Control}{Delete}");
+        expect(text()).toBe("");
     });
 });

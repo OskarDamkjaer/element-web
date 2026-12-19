@@ -24,7 +24,7 @@ import {
     replaceRangeAndMoveCaret,
     toggleInlineFormat,
 } from "../../../editor/operations";
-import { getCaretOffsetAndText, getRangeForSelection } from "../../../editor/dom";
+import { getCaretOffsetAndText, getRangeForSelection, skipCaretNodeBeforeDeleting } from "../../../editor/dom";
 import Autocomplete, { generateCompletionDomId } from "../rooms/Autocomplete";
 import { getAutoCompleteCreator, type Part, type SerializedPart, Type } from "../../../editor/parts";
 import { parseEvent, parsePlainTextMessage } from "../../../editor/deserialize";
@@ -507,6 +507,10 @@ export default class BasicMessageEditor extends React.Component<IProps, IState> 
         }
         const model = this.props.model;
         let handled = false;
+
+        if (event.key === Key.BACKSPACE || event.key === Key.DELETE) {
+            skipCaretNodeBeforeDeleting(document.getSelection()!, event.key === Key.BACKSPACE);
+        }
 
         if (this.state.surroundWith && document.getSelection()!.type !== "Caret") {
             // This surrounds the selected text with a character. This is

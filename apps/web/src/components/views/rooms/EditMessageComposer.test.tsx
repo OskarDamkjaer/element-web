@@ -387,7 +387,7 @@ describe("<EditMessageComposer/>", () => {
             const editState = new EditorStateTransfer(eventWithMentions);
             getComponent(editState);
             // Remove charlie from the message
-            await editText("{backspace}{backspace}");
+            await editText("{backspace}");
             // and replace with @room
             await editText("@d");
             // wait for autocompletion to render
