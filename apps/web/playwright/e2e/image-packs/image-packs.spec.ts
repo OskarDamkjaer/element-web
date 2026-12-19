@@ -101,6 +101,54 @@ test.describe("Image packs", () => {
         await expect(sticker).toBeVisible();
     });
 
+    test("inserts a custom emoticon from the emoji picker", async ({ page, app }) => {
+        await page.getByRole("region", { name: "Message composer" }).getByRole("button", { name: "Emoji" }).click();
+        await page.getByRole("img", { name: ":wave:" }).click();
+        await page.keyboard.press("Escape");
+
+        const composer = app.getComposerField();
+        await expect(composer.getByRole("img", { name: "A waving square" })).toBeVisible();
+        await composer.press("Enter");
+
+        // A message of only emoticons shows them large
+        const emoticon = page.getByTestId("event-tile").last().getByRole("img", { name: "A waving square" });
+        await expect(emoticon).toBeVisible();
+        await expect(emoticon).toHaveCSS("height", "48px");
+    });
+
+    test("creates a pack, adds an image to it and uses it in all rooms", async ({ page, app }) => {
+        const dialog = await app.settings.openRoomSettings("Emoji and stickers");
+
+        await dialog.getByRole("textbox", { name: "Name" }).fill("Squares");
+        await dialog.getByRole("checkbox", { name: "Stickers" }).uncheck();
+        await dialog.getByRole("button", { name: "Create pack" }).click();
+        await expect(dialog.getByText("Emoji · 0 images")).toBeVisible();
+
+        await dialog
+            .getByLabel("Add images to Squares")
+            .setInputFiles({ name: "Green square.png", mimeType: "image/png", buffer: EMOTICON });
+        const squares = dialog.getByRole("list", { name: "Squares" });
+        const shortcode = squares.getByRole("textbox", { name: "Shortcode of :Green_square:" });
+        await expect(shortcode).toBeVisible();
+
+        await shortcode.fill("green");
+        await shortcode.press("Enter");
+        await expect(squares.getByRole("textbox", { name: "Shortcode of :green:" })).toBeVisible();
+
+        const pack = dialog.getByRole("listitem").filter({ has: page.getByRole("list", { name: "Squares" }) });
+        await pack.getByRole("switch", { name: "Use in all my rooms" }).click();
+        await expect(pack.getByRole("switch", { name: "Use in all my rooms" })).toBeChecked();
+        await app.closeDialog();
+
+        // The pack can now be used in another room
+        const otherRoomId = await app.client.createRoom({ name: "Other room" });
+        await app.viewRoomById(otherRoomId);
+        const composer = app.getComposerField();
+        await composer.pressSequentially(":gree");
+        await page.getByRole("option", { name: ":green:" }).click();
+        await expect(composer.getByRole("img", { name: "green" })).toBeVisible();
+    });
+
     test("lists the room's packs in its settings", { tag: "@screenshot" }, async ({ page, app }) => {
         const dialog = await app.settings.openRoomSettings("Emoji and stickers");
 
@@ -108,7 +156,7 @@ test.describe("Image packs", () => {
         await expect(dialog.getByText("Stickers · 1 image")).toBeVisible();
         await expect(dialog.getByText("By the party")).toBeVisible();
         const stickers = page.getByRole("list", { name: "Party stickers" });
-        await expect(stickers.getByText(":party:")).toBeVisible();
+        await expect(stickers.getByRole("textbox", { name: "Shortcode of :party:" })).toBeVisible();
         // The sticker, also used as the pack's avatar, is animated, so it is masked
         await expect(dialog).toMatchScreenshot("settings-tab.png", {
             mask: [dialog.getByRole("listitem").filter({ has: stickers }).locator("img")],

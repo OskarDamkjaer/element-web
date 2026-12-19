@@ -43,6 +43,8 @@ Please see LICENSE in the repository root for full details.
     align-items: center;
     gap: var(--cpd-space-1x);
     min-width: 0;
+    /* For the button removing the image */
+    position: relative;
 
     img {
         width: var(--cpd-space-12x);
@@ -58,4 +60,42 @@ Please see LICENSE in the repository root for full details.
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--cpd-color-text-secondary);
+}
+
+.error {
+    margin: 0;
+    color: var(--cpd-color-text-critical-primary);
+}
+
+/* Element Web styles all text inputs outside its own fields, with selectors only !important gets past */
+.shortcodeInput {
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0 !important;
+    padding: var(--cpd-space-0-5x) var(--cpd-space-1x) !important;
+    border: 1px solid var(--cpd-color-border-interactive-secondary) !important;
+    border-radius: var(--cpd-space-1x);
+    background: var(--cpd-color-bg-canvas-default);
+    color: var(--cpd-color-text-primary) !important;
+    font: var(--cpd-font-body-xs-regular) !important;
+    text-align: center;
+
+    &:invalid {
+        border-color: var(--cpd-color-border-critical-primary) !important;
+    }
+}
+
+.newPack {
+    /* Settings tabs give forms no gap */
+    gap: var(--cpd-space-3x);
+}
+
+.create {
+    align-self: flex-start;
+}
+
+.remove {
+    position: absolute;
+    top: calc(-1 * var(--cpd-space-2x));
+    right: calc(-1 * var(--cpd-space-2x));
 }

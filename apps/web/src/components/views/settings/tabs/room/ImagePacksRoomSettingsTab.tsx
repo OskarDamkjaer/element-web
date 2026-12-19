@@ -14,6 +14,7 @@ import SettingsTab from "../SettingsTab";
 import { SettingsSection } from "../../shared/SettingsSection";
 import { ImagePacksViewModel } from "../../../../../viewmodels/room/settings/ImagePacksViewModel";
 import { getRoomImagePacks } from "../../../../../imagepacks/getRoomImagePacks";
+import { ROOM_IMAGE_PACK_EVENT_TYPE } from "../../../../../@types/image-packs";
 
 interface Props {
     /** The room whose packs to list. */
@@ -21,14 +22,17 @@ interface Props {
 }
 
 /**
- * Whether a room defines image packs, and so whether to show {@link ImagePacksRoomSettingsTab} for it.
+ * Whether to show {@link ImagePacksRoomSettingsTab} for a room: if it defines image packs, or the user can create them.
  */
 export function roomHasImagePacks(room: Room): boolean {
-    return getRoomImagePacks(room).length > 0;
+    return (
+        getRoomImagePacks(room, true).length > 0 ||
+        room.currentState.maySendStateEvent(ROOM_IMAGE_PACK_EVENT_TYPE, room.client.getSafeUserId())
+    );
 }
 
 /**
- * A room settings tab listing the emoji and sticker packs that the room defines.
+ * A room settings tab listing the emoji and sticker packs that the room defines, and changing them.
  */
 export function ImagePacksRoomSettingsTab({ room }: Props): JSX.Element {
     const vm = useCreateAutoDisposedViewModel(() => new ImagePacksViewModel({ room }));

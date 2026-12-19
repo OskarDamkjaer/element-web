@@ -118,13 +118,23 @@
         }
     },
     "image_packs": {
+        "add_images": "Add images",
+        "add_images_to": "Add images to %(pack)s",
+        "create_pack": "Create pack",
+        "delete_pack": "Delete pack",
         "image_count": {
             "one": "%(count)s image",
             "other": "%(count)s images"
         },
+        "new_pack": "New pack",
+        "no_packs": "This room has no emoji or stickers yet.",
         "not_encrypted": "Images from packs aren't encrypted, so your homeserver can see them.",
+        "pack_name": "Name",
+        "remove_image": "Remove :%(shortcode)s:",
+        "shortcode_of": "Shortcode of :%(shortcode)s:",
         "usage_emoji": "Emoji",
-        "usage_stickers": "Stickers"
+        "usage_stickers": "Stickers",
+        "use_in_all_rooms": "Use in all my rooms"
     },
     "integration_manager": {
         "invite_and_share_history": "Invite and share history",

@@ -186,6 +186,15 @@ describe("getAvailableImagePacks", () => {
         expect(packs[0].images.map((image) => image.shortcode)).toEqual(["valid"]);
     });
 
+    it("returns the packs without images too when asked to, but not the deleted ones", () => {
+        const room = mkRoom("!room:server");
+        addPack(room, "deleted", {});
+        addPack(room, "empty", { images: {} });
+        addPack(room, "valid", { images: { valid: image() } });
+
+        expect(getAvailableImagePacks(room, true).map((pack) => pack.stateKey)).toEqual(["empty", "valid"]);
+    });
+
     it("reads the images sorted by shortcode, and the pack's metadata", () => {
         const room = mkRoom("!room:server");
         const info = { w: 32, h: 32, mimetype: "image/png" };

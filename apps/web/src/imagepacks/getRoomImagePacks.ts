@@ -12,12 +12,13 @@ import { getAvailableImagePacks } from "./getAvailableImagePacks";
 import { type ImagePack } from "./ImagePack";
 
 /**
- * Get the image packs that a room defines, sorted by state key. Packs without images are skipped.
+ * Get the image packs that a room defines, sorted by state key.
  *
  * @param room - The room whose packs to get.
+ * @param includeEmpty - Whether to return the packs without images too, for changing them. Defaults to false.
  * @returns The room's own packs, without those of its spaces or of other rooms.
  */
-export function getRoomImagePacks(room: Room): ImagePack[] {
-    const packs = getAvailableImagePacks(room).filter((pack) => pack.roomId === room.roomId);
+export function getRoomImagePacks(room: Room, includeEmpty = false): ImagePack[] {
+    const packs = getAvailableImagePacks(room, includeEmpty).filter((pack) => pack.roomId === room.roomId);
     return sortBy(packs, (pack) => pack.stateKey);
 }

@@ -9,6 +9,8 @@ export {
     ImagePacksView,
     type ImagePacksViewModel,
     type ImagePacksViewSnapshot,
+    type ImagePacksViewActions,
+    type ImagePacksViewUsage,
     type ImagePacksViewPack,
     type ImagePacksViewImage,
 } from "./ImagePacksView";

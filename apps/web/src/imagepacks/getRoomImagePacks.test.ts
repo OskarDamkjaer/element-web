@@ -38,6 +38,6 @@ describe("getRoomImagePacks", () => {
         ]);
 
         expect(getRoomImagePacks(room).map((p) => p.stateKey)).toEqual(["b", "enabled"]);
-        expect(getAvailableImagePacks).toHaveBeenCalledWith(room);
+        expect(getAvailableImagePacks).toHaveBeenCalledWith(room, false);
     });
 });

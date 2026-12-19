@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 
 // @vitest-environment happy-dom
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "test-utils-rtl";
 import {
@@ -185,6 +185,14 @@ describe("<RoomSettingsDialog />", () => {
             isEnabledGlobally: false,
         });
 
+        beforeEach(() => {
+            vi.spyOn(room.currentState, "maySendStateEvent").mockReturnValue(false);
+        });
+
+        afterEach(() => {
+            vi.mocked(room.currentState.maySendStateEvent).mockRestore();
+        });
+
         const enableImagePacks = (): void => {
             vi.spyOn(SettingsStore, "getValue").mockImplementation(
                 (settingName) => settingName === "feature_image_packs",
@@ -203,7 +211,17 @@ describe("<RoomSettingsDialog />", () => {
             expect(screen.getByText(":wave:")).toBeInTheDocument();
         });
 
-        it("does not render when the room defines no packs", () => {
+        it("offers to create packs to those who can, in a room without any", () => {
+            enableImagePacks();
+            vi.mocked(room.currentState.maySendStateEvent).mockReturnValue(true);
+            getComponent();
+
+            fireEvent.click(screen.getByTestId("settings-tab-ROOM_IMAGE_PACKS_TAB"));
+
+            expect(screen.getByRole("button", { name: "Create pack" })).toBeInTheDocument();
+        });
+
+        it("does not render when the room defines no packs and the user can't create any", () => {
             enableImagePacks();
             getComponent();
             expect(screen.queryByTestId("settings-tab-ROOM_IMAGE_PACKS_TAB")).not.toBeInTheDocument();

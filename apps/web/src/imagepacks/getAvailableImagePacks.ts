@@ -28,9 +28,10 @@ import { type ImagePack, type ImagePackImage } from "./ImagePack";
  * The packs are read from the current state of their rooms, so call this again to see later changes.
  *
  * @param room - The room to use the packs in.
+ * @param includeEmpty - Whether to return the packs without images too, for changing them. Defaults to false.
  * @returns The usable image packs.
  */
-export function getAvailableImagePacks(room: Room): ImagePack[] {
+export function getAvailableImagePacks(room: Room, includeEmpty = false): ImagePack[] {
     const client = room.client;
     const enabledPacks = getEnabledPacks(client);
     const packs: ImagePack[] = [];
@@ -53,7 +54,7 @@ export function getAvailableImagePacks(room: Room): ImagePack[] {
     }
 
     return uniqBy(
-        packs.filter((pack) => pack.images.length > 0),
+        packs.filter((pack) => includeEmpty || pack.images.length > 0),
         (pack) => JSON.stringify([pack.roomId, pack.stateKey]),
     );
 }
