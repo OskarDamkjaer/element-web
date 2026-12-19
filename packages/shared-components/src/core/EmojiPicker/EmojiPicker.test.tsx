@@ -456,4 +456,107 @@ describe("EmojiPicker", function () {
             });
         });
     });
+
+    describe("custom categories", () => {
+        const customCategories = [
+            {
+                id: "!room:server pack",
+                name: "My pack",
+                emojis: [
+                    {
+                        key: "mxc://server/wave",
+                        shortcode: "party_wave",
+                        src: "data:image/png;base64,d2F2ZQ==",
+                        label: "Wave",
+                    },
+                    { key: "mxc://server/cat", shortcode: "catJAM", src: "data:image/png;base64,Y2F0" },
+                ],
+            },
+        ];
+
+        const getHeadings = (): string[] =>
+            screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent ?? "");
+
+        it("shows them after the recently used emoji, as images", async () => {
+            render(
+                <EmojiPicker
+                    onChoose={() => false}
+                    onFinished={vi.fn()}
+                    recentEmojis={RECENT_EMOJIS}
+                    customCategories={customCategories}
+                />,
+            );
+
+            await waitFor(() => expect(getHeadings()).toContain("My pack"));
+            const headings = getHeadings();
+            expect(headings.indexOf("My pack")).toBe(headings.indexOf("Frequently Used") + 1);
+            expect(screen.getByRole("img", { name: ":party_wave:" })).toHaveAttribute(
+                "src",
+                "data:image/png;base64,d2F2ZQ==",
+            );
+            expect(screen.getByRole("img", { name: ":catJAM:" })).toBeInTheDocument();
+        });
+
+        it("chooses their key without recording them as recently used", async () => {
+            const onChoose = vi.fn(() => true);
+            const onRecordRecent = vi.fn();
+            render(
+                <EmojiPicker
+                    onChoose={onChoose}
+                    onFinished={vi.fn()}
+                    onRecordRecent={onRecordRecent}
+                    customCategories={customCategories}
+                />,
+            );
+
+            await userEvent.click(await screen.findByRole("img", { name: ":catJAM:" }));
+            expect(onChoose).toHaveBeenCalledWith("mxc://server/cat");
+            expect(onRecordRecent).not.toHaveBeenCalled();
+        });
+
+        it("marks the selected and disabled ones by their key", async () => {
+            render(
+                <EmojiPicker
+                    onChoose={() => false}
+                    onFinished={vi.fn()}
+                    selectedEmojis={new Set(["mxc://server/cat"])}
+                    isEmojiDisabled={(key) => key === "mxc://server/wave"}
+                    customCategories={customCategories}
+                />,
+            );
+
+            const cat = (await screen.findByRole("img", { name: ":catJAM:" })).closest('[role="checkbox"]');
+            expect(cat).toHaveAttribute("aria-checked", "true");
+            const wave = screen.getByRole("img", { name: ":party_wave:" }).closest('[role="checkbox"]');
+            expect(wave).toHaveAttribute("aria-checked", "false");
+            expect(wave).toHaveAttribute("aria-disabled", "true");
+        });
+
+        it("filters them by shortcode", async () => {
+            const { container } = render(
+                <EmojiPicker onChoose={() => false} onFinished={vi.fn()} customCategories={customCategories} />,
+            );
+            const input = container.querySelector("input")!;
+            await screen.findByRole("img", { name: ":party_wave:" });
+
+            await userEvent.type(input, "JAM");
+            await waitFor(() => expect(screen.queryByRole("img", { name: ":party_wave:" })).not.toBeInTheDocument());
+            expect(screen.getByRole("img", { name: ":catJAM:" })).toBeInTheDocument();
+
+            await userEvent.clear(input);
+            await userEvent.type(input, "nothing matches this");
+            await waitFor(() => expect(screen.queryByText("My pack")).not.toBeInTheDocument());
+        });
+
+        it("previews them on hover", async () => {
+            render(<EmojiPicker onChoose={() => false} onFinished={vi.fn()} customCategories={customCategories} />);
+
+            await userEvent.hover(await screen.findByRole("img", { name: ":party_wave:" }));
+            expect(await screen.findByText("Wave")).toBeInTheDocument();
+            expect(screen.getByText("party_wave")).toBeInTheDocument();
+
+            await userEvent.hover(screen.getByRole("img", { name: ":catJAM:" }));
+            expect(await screen.findByText(":catJAM:")).toBeInTheDocument();
+        });
+    });
 });

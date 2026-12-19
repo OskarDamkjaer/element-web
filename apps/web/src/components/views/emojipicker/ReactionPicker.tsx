@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import React from "react";
+import type { CustomEmojiCategory } from "@element-hq/web-shared-components";
 import { type MatrixEvent, EventType, RelationType, type Relations, RelationsEvent } from "matrix-js-sdk/src/matrix";
 
 import { MatrixClientPeg } from "../../../MatrixClientPeg";
@@ -16,6 +17,11 @@ import { Action } from "../../../dispatcher/actions";
 import RoomContext from "../../../contexts/RoomContext";
 import { type FocusComposerPayload } from "../../../dispatcher/payloads/FocusComposerPayload";
 import { EmojiPickerWithRecents } from "../../../emojipicker/EmojiPickerWithRecents";
+import SettingsStore from "../../../settings/SettingsStore";
+import { getAvailableImagePacks } from "../../../imagepacks/getAvailableImagePacks";
+import { isPackUsableAs } from "../../../imagepacks/ImagePack";
+import { getEmoticonThumbnailUrl } from "../../../imagepacks/getEmoticonThumbnailUrl";
+import { REACTION_SHORTCODE_KEY } from "../../../viewmodels/room/timeline/event-tile/reactions/reactionShortcode";
 
 interface IProps {
     mxEvent: MatrixEvent;
@@ -30,6 +36,8 @@ interface IState {
 class ReactionPicker extends React.Component<IProps, IState> {
     public static contextType = RoomContext;
     declare public context: React.ContextType<typeof RoomContext>;
+    // Read once, so that the picker doesn't change while it is open.
+    private readonly customCategories = this.getCustomCategories();
 
     public constructor(props: IProps) {
         super(props);
@@ -79,6 +87,30 @@ class ReactionPicker extends React.Component<IProps, IState> {
         );
     }
 
+    /**
+     * Get the custom emoticons of the room's image packs, one category per pack.
+     * Reacting with one uses its `mxc://` URL as the reaction key.
+     */
+    private getCustomCategories(): CustomEmojiCategory[] | undefined {
+        if (!SettingsStore.getValue("feature_image_packs")) return undefined;
+        const client = MatrixClientPeg.safeGet();
+        const room = client.getRoom(this.props.mxEvent.getRoomId());
+        if (!room) return undefined;
+
+        return getAvailableImagePacks(room)
+            .filter((pack) => isPackUsableAs(pack, "emoticon"))
+            .map((pack) => ({
+                id: `${pack.roomId} ${pack.stateKey}`,
+                name: pack.displayName ?? pack.stateKey,
+                emojis: pack.images.map((image) => ({
+                    key: image.url,
+                    shortcode: image.shortcode,
+                    src: getEmoticonThumbnailUrl(image.url, client) ?? "",
+                    label: image.body,
+                })),
+            }));
+    }
+
     private onReactionsChange = (): void => {
         this.setState({
             selectedEmojis: new Set(Object.keys(this.getReactions())),
@@ -106,6 +138,7 @@ class ReactionPicker extends React.Component<IProps, IState> {
                     event_id: this.props.mxEvent.getId()!,
                     key: reaction,
                 },
+                ...this.getShortcodeContent(reaction),
             });
             dis.dispatch({ action: "message_sent" });
             dis.dispatch<FocusComposerPayload>({
@@ -115,6 +148,17 @@ class ReactionPicker extends React.Component<IProps, IState> {
             return true;
         }
     };
+
+    /**
+     * Get the shortcode to send with a reaction to a custom emoticon, so that clients can show it as text.
+     * MSC4027 isn't in the spec yet, so its unstable name is used.
+     */
+    private getShortcodeContent(reaction: string): Record<string, string> {
+        const emoticon = this.customCategories
+            ?.flatMap((category) => category.emojis)
+            .find((emoji) => emoji.key === reaction);
+        return emoticon ? { [REACTION_SHORTCODE_KEY.unstable!]: emoticon.shortcode } : {};
+    }
 
     private isEmojiDisabled = (unicode: string): boolean => {
         if (!this.getReactions()[unicode]) return false;
@@ -130,6 +174,7 @@ class ReactionPicker extends React.Component<IProps, IState> {
                 isEmojiDisabled={this.isEmojiDisabled}
                 onFinished={this.props.onFinished}
                 selectedEmojis={this.state.selectedEmojis}
+                customCategories={this.customCategories}
             />
         );
     }

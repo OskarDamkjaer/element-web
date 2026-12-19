@@ -209,7 +209,7 @@ export class ReactionsRowButtonViewModel
     };
 
     public onClick = (): void => {
-        const { client, mxEvent, myReactionEvent, content, disabled } = this.props;
+        const { client, mxEvent, myReactionEvent, content, disabled, reactionEvents } = this.props;
         if (disabled) return;
 
         if (myReactionEvent) {
@@ -217,12 +217,18 @@ export class ReactionsRowButtonViewModel
             return;
         }
 
+        // A custom reaction keeps the shortcode that the others sent it with, so that clients can show it as text.
+        const shortcode = content.startsWith("mxc://")
+            ? reactionEvents.map((event) => REACTION_SHORTCODE_KEY.findIn<string>(event.getContent())).find(Boolean)
+            : undefined;
+
         void client.sendEvent(mxEvent.getRoomId()!, EventType.Reaction, {
             "m.relates_to": {
                 rel_type: RelationType.Annotation,
                 event_id: mxEvent.getId()!,
                 key: content,
             },
+            ...(typeof shortcode === "string" ? { [REACTION_SHORTCODE_KEY.unstable!]: shortcode } : {}),
         });
         dis.dispatch({ action: "message_sent" });
     };

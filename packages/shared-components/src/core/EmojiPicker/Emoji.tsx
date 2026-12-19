@@ -13,12 +13,13 @@ import classNames from "classnames";
 
 import { RovingButton, type ButtonEvent } from "./RovingButton";
 import styles from "./EmojiPicker.module.css";
+import { type CustomEmoji, getEmojiKey, isCustomEmoji } from "./CustomEmoji";
 
 interface IProps {
     /**
      * The emoji to render.
      */
-    emoji: IEmoji;
+    emoji: IEmoji | CustomEmoji;
     /**
      * Set of which emojis are already selected and should be decorated as such.
      * If specified, emoji will use a checkbox role with aria-checked set appropriately.
@@ -30,19 +31,19 @@ interface IProps {
      * @param ev - The button event
      * @param emoji - The emoji that was clicked
      */
-    onClick: (ev: ButtonEvent, emoji: IEmoji) => void;
+    onClick: (ev: ButtonEvent, emoji: IEmoji | CustomEmoji) => void;
     /**
      * Called when the mouse enters the emoji.
      *
      * @param emoji - The emoji that the mouse entered
      */
-    onMouseEnter: (emoji: IEmoji) => void;
+    onMouseEnter: (emoji: IEmoji | CustomEmoji) => void;
     /**
      * Called when the mouse leaves the emoji.
      *
      * @param emoji - The emoji that the mouse left
      */
-    onMouseLeave: (emoji: IEmoji) => void;
+    onMouseLeave: (emoji: IEmoji | CustomEmoji) => void;
     /**
      * If true, the emoji will be disabled and not clickable.
      */
@@ -70,7 +71,7 @@ export const Emoji = React.memo(function Emoji({
     id,
     className,
 }: IProps): React.ReactNode {
-    const isSelected = selectedEmojis?.has(emoji.unicode);
+    const isSelected = selectedEmojis?.has(getEmojiKey(emoji));
 
     const onMouseEnterWrapped = useCallback(() => onMouseEnter(emoji), [onMouseEnter, emoji]);
     const onMouseLeaveWrapped = useCallback(() => onMouseLeave(emoji), [onMouseLeave, emoji]);
@@ -87,7 +88,13 @@ export const Emoji = React.memo(function Emoji({
             aria-checked={isSelected}
             focusOnMouseOver
         >
-            <div className={classNames(styles.item, { [styles.itemSelected]: isSelected })}>{emoji.unicode}</div>
+            <div className={classNames(styles.item, { [styles.itemSelected]: isSelected })}>
+                {isCustomEmoji(emoji) ? (
+                    <img className={styles.customEmoji} src={emoji.src} alt={`:${emoji.shortcode}:`} />
+                ) : (
+                    emoji.unicode
+                )}
+            </div>
         </RovingButton>
     );
 });

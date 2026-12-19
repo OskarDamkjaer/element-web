@@ -52,3 +52,26 @@ export const HideQuickReactions = meta.story({
         showQuickReactions: false,
     },
 });
+
+/** A simple coloured image to stand in for a custom emoticon. */
+const emoticonImage = (colour: string): string =>
+    `data:image/svg+xml,${encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="${colour}"/></svg>`,
+    )}`;
+
+export const WithCustomCategories = meta.story({
+    args: {
+        recentEmojis: ["👍", "🎉"],
+        customCategories: [
+            {
+                id: "colours",
+                name: "Colours",
+                emojis: ["red", "orange", "gold", "green", "teal", "blue", "purple", "pink", "brown"].map((colour) => ({
+                    key: `mxc://example.org/${colour}`,
+                    shortcode: colour,
+                    src: emoticonImage(colour),
+                })),
+            },
+        ],
+    },
+});

@@ -29,6 +29,13 @@ import { QuickReactions } from "./QuickReactions";
 import { Emoji } from "./Emoji";
 import { type ButtonEvent } from "./RovingButton";
 import styles from "./EmojiPicker.module.css";
+import {
+    type CustomEmoji,
+    type CustomEmojiCategory,
+    filterCustomEmojis,
+    getEmojiKey,
+    isCustomEmoji,
+} from "./CustomEmoji";
 
 const ZERO_WIDTH_JOINER = "\u200D";
 
@@ -57,11 +64,23 @@ export interface Category {
 }
 
 /**
- * A single entry in the flat virtual list: either a category header or a row of
+ * A section of the picker: one of the built-in categories, or a custom one.
+ * Custom sections have no tab, so their IDs never match a tab's.
+ */
+interface Section {
+    id: string;
+    name: string;
+    emojis: (IEmoji | CustomEmoji)[];
+}
+
+/**
+ * A single entry in the flat virtual list: either a section header or a row of
  * emoji. Headers are interleaved with the rows so that they scroll inline with
  * the content rather than staying pinned to the top.
  */
-type ListItem = { type: "header"; category: Category } | { type: "row"; emojis: IEmoji[]; categoryId: CategoryKey };
+type ListItem =
+    | { type: "header"; section: Section }
+    | { type: "row"; emojis: (IEmoji | CustomEmoji)[]; sectionId: string };
 
 // Stable component identities so Virtuoso does not remount its internals on re-render.
 // The single Virtuoso renders a flat list that mixes category headers and emoji rows.
@@ -127,6 +146,11 @@ export interface EmojiPickerProps {
      * Previews of emoji are displayed in the same bar as will also be hidden when this is false.
      */
     showQuickReactions?: boolean;
+    /**
+     * Categories of custom emoji, such as the emoticons of image packs, shown after the recently used emoji.
+     * Choosing one passes its key to {@link onChoose}. Custom emoji are never recorded as recently used.
+     */
+    customCategories?: CustomEmojiCategory[];
 }
 
 /** Convert recent emoji characters to emoji data, removing unknowns and duplicates */
@@ -199,9 +223,10 @@ export function EmojiPicker({
     onRecordRecent,
     getAction,
     showQuickReactions = true,
+    customCategories,
 }: EmojiPickerProps): React.ReactNode {
     const [filter, setFilter] = useState("");
-    const [previewEmoji, setPreviewEmoji] = useState<IEmoji | undefined>(undefined);
+    const [previewEmoji, setPreviewEmoji] = useState<IEmoji | CustomEmoji | undefined>(undefined);
     // Track if user has interacted with arrow keys or search
     const [showHighlight, setShowHighlight] = useState(false);
     // The scroll container of the picker body, once mounted. The Virtuoso windows
@@ -232,6 +257,22 @@ export function EmojiPicker({
         return { dataByCategory, enabledCategories };
     }, [lcFilter, recentlyUsed]);
 
+    // The custom categories go between the recently used emoji and the built-in categories.
+    const sections = useMemo<Section[]>(() => {
+        const builtIn = CATEGORY_CONFIG.map((cat) => ({
+            id: cat.id,
+            name: _t(cat.untranslatedName),
+            emojis: dataByCategory[cat.id],
+        }));
+        // Custom IDs can contain any character, so the sections go by their position instead.
+        const custom = (customCategories ?? []).map((cat, i) => ({
+            id: `custom-${i}`,
+            name: cat.name,
+            emojis: filterCustomEmojis(cat.emojis, lcFilter),
+        }));
+        return [builtIn[0], ...custom, ...builtIn.slice(1)];
+    }, [dataByCategory, customCategories, lcFilter]);
+
     const [selectedCategory, setSelectedCategory] = useState<CategoryKey>(
         recentlyUsed.length > 0 ? "recent" : "people",
     );
@@ -243,28 +284,28 @@ export function EmojiPicker({
     // Flatten into a list for virtuoso.
     const items = useMemo<ListItem[]>(() => {
         const flat: ListItem[] = [];
-        for (const cat of CATEGORY_CONFIG) {
-            const emojis = dataByCategory[cat.id];
+        for (const section of sections) {
+            const emojis = section.emojis;
             if (emojis.length === 0) continue;
-            flat.push({ type: "header", category: cat });
+            flat.push({ type: "header", section });
             for (let i = 0; i < emojis.length; i += EMOJIS_PER_ROW) {
-                flat.push({ type: "row", emojis: emojis.slice(i, i + EMOJIS_PER_ROW), categoryId: cat.id });
+                flat.push({ type: "row", emojis: emojis.slice(i, i + EMOJIS_PER_ROW), sectionId: section.id });
             }
         }
         return flat;
-    }, [dataByCategory]);
+    }, [sections]);
 
     const onRangeChanged = useCallback(
         (range: ListRange): void => {
-            // Collect the categories that own any item within the rendered range. Each
-            // flat-list entry knows its category (headers directly, rows via categoryId),
-            // so a category is visible whenever one of its entries is in range - including
+            // Collect the sections that own any item within the rendered range. Each
+            // flat-list entry knows its section (headers directly, rows via sectionId),
+            // so a section is visible whenever one of its entries is in range - including
             // when its header itself has scrolled out of view.
-            const visibleCategoryIds = new Set<CategoryKey>();
+            const visibleCategoryIds = new Set<string>();
             for (let i = range.startIndex; i <= range.endIndex; i++) {
                 const item = items[i];
                 if (!item) continue;
-                visibleCategoryIds.add(item.type === "header" ? item.category.id : item.categoryId);
+                visibleCategoryIds.add(item.type === "header" ? item.section.id : item.sectionId);
             }
 
             setSelectedCategory(CATEGORY_CONFIG.find((cat) => visibleCategoryIds.has(cat.id))?.id ?? "people");
@@ -337,7 +378,7 @@ export function EmojiPicker({
     const scrollToCategory = useCallback(
         (category: string): void => {
             // Find the flat index of the category's header and scroll it to the top.
-            const index = items.findIndex((item) => item.type === "header" && item.category.id === category);
+            const index = items.findIndex((item) => item.type === "header" && item.section.id === category);
             if (index >= 0) {
                 virtuosoRef.current?.scrollToIndex({ index, align: "start" });
             }
@@ -361,7 +402,7 @@ export function EmojiPicker({
         onFinished();
     }, [showHighlight, scrollElement, onFinished]);
 
-    const onHoverEmoji = useCallback((emoji: IEmoji): void => {
+    const onHoverEmoji = useCallback((emoji: IEmoji | CustomEmoji): void => {
         setPreviewEmoji(emoji);
     }, []);
 
@@ -370,8 +411,8 @@ export function EmojiPicker({
     }, []);
 
     const onClickEmoji = useCallback(
-        (ev: ButtonEvent, emoji: IEmoji): void => {
-            if (onChoose(emoji.unicode) !== false) {
+        (ev: ButtonEvent, emoji: IEmoji | CustomEmoji): void => {
+            if (onChoose(getEmojiKey(emoji)) !== false && !isCustomEmoji(emoji)) {
                 onRecordRecent?.(emoji.unicode);
             }
             if ((ev as React.KeyboardEvent).key === "Enter") {
@@ -390,29 +431,34 @@ export function EmojiPicker({
     const emojiIdBase = useId();
 
     const renderItem = useCallback(
-        (_index: number, item: ListItem): React.ReactNode => {
+        (index: number, item: ListItem): React.ReactNode => {
             if (item.type === "header") {
-                const category = item.category;
+                const section = item.section;
                 return (
-                    <div className={styles.category} data-category-id={category.id} role="gridcell">
+                    <div className={styles.category} data-category-id={section.id} role="gridcell">
                         <Heading as="h2" className={styles.categoryLabel}>
-                            {_t(category.untranslatedName)}
+                            {section.name}
                         </Heading>
                     </div>
                 );
             }
-            return item.emojis.map((emoji) => (
-                <div role="gridcell" className={styles.itemWrapper} key={emoji.hexcode}>
+            return item.emojis.map((emoji, i) => (
+                <div role="gridcell" className={styles.itemWrapper} key={isCustomEmoji(emoji) ? i : emoji.hexcode}>
                     <Emoji
-                        // The category is part of the ID because the same emoji can appear both in
-                        // its own category and in the recently used one.
-                        id={`${emojiIdBase}-${item.categoryId}-${emoji.hexcode}`}
+                        // The section is part of the ID because the same emoji can appear both in
+                        // its own category and in the recently used one. Custom emoji go by their
+                        // place in the list, as their keys can contain any character and repeat.
+                        id={
+                            isCustomEmoji(emoji)
+                                ? `${emojiIdBase}-${index}-${i}`
+                                : `${emojiIdBase}-${item.sectionId}-${emoji.hexcode}`
+                        }
                         emoji={emoji}
                         selectedEmojis={selectedEmojis}
                         onClick={onClickEmoji}
                         onMouseEnter={onHoverEmoji}
                         onMouseLeave={onHoverEmojiEnd}
-                        disabled={isEmojiDisabled?.(emoji.unicode)}
+                        disabled={isEmojiDisabled?.(getEmojiKey(emoji))}
                     />
                 </div>
             ));

@@ -231,3 +231,10 @@
 .quickHeader .shortcode {
     line-height: 1;
 }
+
+.customEmoji {
+    width: var(--cpd-space-6x);
+    height: var(--cpd-space-6x);
+    object-fit: contain;
+    vertical-align: middle;
+}

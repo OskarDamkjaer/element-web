@@ -213,6 +213,28 @@ describe("ReactionsRowButtonViewModel", () => {
         expect(dis.dispatch).toHaveBeenCalledWith({ action: "message_sent" });
     });
 
+    it("sends the shortcode that others sent a custom reaction with", () => {
+        const withoutShortcode = createReactionEvent("@alice:example.org", "mxc://server/wave");
+        const withShortcode = createReactionEvent("@bob:example.org", "mxc://server/wave");
+        withShortcode.getContent()["com.beeper.reaction.shortcode"] = "wave";
+        const vm = tearDownAfterTest(
+            new ReactionsRowButtonViewModel(
+                createProps({ content: "mxc://server/wave", reactionEvents: [withoutShortcode, withShortcode] }),
+            ),
+        );
+
+        vm.onClick();
+
+        expect(client.sendEvent).toHaveBeenCalledWith(room.roomId, EventType.Reaction, {
+            "m.relates_to": {
+                rel_type: RelationType.Annotation,
+                event_id: mxEvent.getId(),
+                key: "mxc://server/wave",
+            },
+            "com.beeper.reaction.shortcode": "wave",
+        });
+    });
+
     it("does nothing on click when disabled", () => {
         const vm = tearDownAfterTest(new ReactionsRowButtonViewModel(createProps({ disabled: true })));
 

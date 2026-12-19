@@ -16,6 +16,7 @@ import { Toolbar, type RovingTabIndexProviderProps } from "../roving";
 import { Emoji } from "./Emoji";
 import { type ButtonEvent } from "./RovingButton";
 import styles from "./EmojiPicker.module.css";
+import { type CustomEmoji, isCustomEmoji } from "./CustomEmoji";
 import { Heading } from "@vector-im/compound-web";
 
 // NB. This is the variation-selector Heart in Quick Reactions as per the spec)
@@ -38,7 +39,7 @@ interface IProps {
      * @param ev - The button event
      * @param emoji - The emoji that was clicked
      */
-    onClick: (ev: ButtonEvent, emoji: IEmoji) => void;
+    onClick: (ev: ButtonEvent, emoji: IEmoji | CustomEmoji) => void;
     /**
      * Optional function to override the default keyboard navigation mapping.
      * When omitted, a default mapping based on `KeyboardEvent.key` is used.
@@ -52,8 +53,9 @@ interface IProps {
 export const QuickReactions: React.FC<IProps> = ({ selectedEmojis, onClick, getAction }) => {
     const [hover, setHover] = useState<IEmoji | undefined>(undefined);
 
-    const onMouseEnter = useCallback((emoji: IEmoji): void => {
-        setHover(emoji);
+    const onMouseEnter = useCallback((emoji: IEmoji | CustomEmoji): void => {
+        // Quick reactions are all unicode emoji
+        if (!isCustomEmoji(emoji)) setHover(emoji);
     }, []);
 
     const onMouseLeave = useCallback((): void => {
