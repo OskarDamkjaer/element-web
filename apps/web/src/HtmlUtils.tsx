@@ -20,6 +20,7 @@ import { getEmojiFromUnicode } from "@matrix-org/emojibase-bindings";
 import { LINKIFIED_DATA_ATTRIBUTE } from "@element-hq/web-shared-components";
 
 import SettingsStore from "./settings/SettingsStore";
+import { enlargeEmoticonOnlyBody } from "./imagepacks/enlargeEmoticonOnlyBody";
 import { stripHTMLReply, stripPlainReply } from "./utils/Reply";
 import { sanitizeHtmlParams, transformTags, linkifyHtml } from "./Linkify";
 import { graphemeSegmenter } from "./utils/strings";
@@ -435,6 +436,22 @@ export function bodyToNode(content: IContent, highlights?: string[], opts: Event
                 (!content.formatted_body.includes("http:") && !content.formatted_body.includes("https:")));
     }
 
+    // Messages made only of custom emoticons, with or without emoji, are shown large too
+    let safeBody = eventInfo.safeBody;
+    if (
+        !opts.disableBigEmoji &&
+        !emojiBody &&
+        eventInfo.isHtmlMessage &&
+        safeBody &&
+        SettingsStore.getValue("feature_image_packs")
+    ) {
+        const enlargedBody = enlargeEmoticonOnlyBody(safeBody, (text) => getBigEmojiRegex().test(text));
+        if (enlargedBody) {
+            emojiBody = true;
+            safeBody = enlargedBody;
+        }
+    }
+
     const className = classNames({
         "mx_EventTile_body": true,
         "mx_EventTile_bigEmoji": emojiBody,
@@ -443,13 +460,13 @@ export function bodyToNode(content: IContent, highlights?: string[], opts: Event
         "translate": true,
     });
 
-    let formattedBody = eventInfo.safeBody;
+    let formattedBody = safeBody;
     let emojiBodyElements: JSX.Element[] | undefined;
 
     if (eventInfo.bodyHasEmoji) {
-        if (eventInfo.safeBody) {
+        if (safeBody) {
             // This has to be done after the emojiBody check as to not break big emoji on replies
-            formattedBody = formatEmojis(eventInfo.safeBody, true).join("");
+            formattedBody = formatEmojis(safeBody, true).join("");
         } else {
             emojiBodyElements = formatEmojis(eventInfo.strippedBody, false);
         }

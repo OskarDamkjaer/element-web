@@ -312,6 +312,14 @@ $left-gutter: 64px;
     .mx_Emoji {
         font-size: inherit !important;
     }
+
+    /* The size that custom emoticons ask for is set inline, so it takes !important to show them large */
+    img[data-mx-emoticon] {
+        height: 48px !important;
+        max-height: 48px !important;
+        width: auto !important;
+        vertical-align: middle;
+    }
 }
 
 .mx_EventTile_body {

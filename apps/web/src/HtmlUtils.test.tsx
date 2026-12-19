@@ -309,6 +309,29 @@ describe("bodyToNode", () => {
         expect(asFragment()).toMatchSnapshot();
     });
 
+    it.each([
+        ["generates", true, true],
+        ["doesn't generate", false, false],
+    ])("%s big emoji for a message of only custom emoticons with image packs enabled: %s", (_, enabled, expected) => {
+        getMockClientWithEventEmitter({ baseUrl: "https://example.org" });
+        const realGetValue = SettingsStore.getValue;
+        vi.spyOn(SettingsStore, "getValue").mockImplementation((name, roomId) =>
+            name === "feature_image_packs" ? enabled : realGetValue(name, roomId),
+        );
+
+        const { className, formattedBody } = bodyToNode({
+            body: ":wave: 👋",
+            format: "org.matrix.custom.html",
+            formatted_body:
+                '<img data-mx-emoticon src="mxc://example.org/wave" alt="wave" title="wave" height="32"> 👋',
+            msgtype: "m.text",
+        });
+
+        expect(className.includes("mx_EventTile_bigEmoji")).toBe(expected);
+        expect(formattedBody?.includes("height=96")).toBe(expected);
+        vi.mocked(SettingsStore.getValue).mockRestore();
+    });
+
     it("should generate big emoji for an emoji-only reply to a message", () => {
         const { className, formattedBody } = bodyToNode(
             {
