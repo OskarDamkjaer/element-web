@@ -101,7 +101,8 @@
     },
     "emoji_picker": {
         "cancel_search_label": "Cancel search",
-        "emoji_picker": "Emoji picker"
+        "emoji_picker": "Emoji picker",
+        "sticker_picker": "Sticker picker"
     },
     "encryption": {
         "delete_key_storage": {

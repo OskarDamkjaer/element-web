@@ -75,3 +75,21 @@ export const WithCustomCategories = meta.story({
         ],
     },
 });
+
+export const Stickers = meta.story({
+    args: {
+        stickers: true,
+        customCategories: [
+            {
+                id: "colours",
+                name: "Colours",
+                subtitle: "Made by the storybook",
+                emojis: ["red", "orange", "gold", "green", "teal", "blue"].map((colour) => ({
+                    key: `mxc://example.org/${colour}`,
+                    shortcode: colour,
+                    src: emoticonImage(colour),
+                })),
+            },
+        ],
+    },
+});

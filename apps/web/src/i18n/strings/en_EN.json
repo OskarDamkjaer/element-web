@@ -3251,7 +3251,8 @@
     },
     "stickers": {
         "empty": "You don't currently have any stickerpacks enabled",
-        "empty_add_prompt": "Add some now"
+        "empty_add_prompt": "Add some now",
+        "show_widget": "Show stickers from your integration manager"
     },
     "terms": {
         "column_document": "Document",

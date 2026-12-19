@@ -29,6 +29,8 @@ export interface CustomEmojiCategory {
     id: string;
     /** The name of the category, shown as its heading. */
     name: string;
+    /** A line shown under the name, such as who made the emoji. */
+    subtitle?: string;
     /** The emoji of the category, in the order to show them in. */
     emojis: CustomEmoji[];
 }

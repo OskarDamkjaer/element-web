@@ -56,6 +56,10 @@ interface IProps {
      * Optional class name to apply to the emoji button.
      */
     className?: string;
+    /**
+     * Whether to show a custom emoji as a large sticker.
+     */
+    large?: boolean;
 }
 
 /**
@@ -70,6 +74,7 @@ export const Emoji = React.memo(function Emoji({
     disabled,
     id,
     className,
+    large,
 }: IProps): React.ReactNode {
     const isSelected = selectedEmojis?.has(getEmojiKey(emoji));
 
@@ -90,7 +95,11 @@ export const Emoji = React.memo(function Emoji({
         >
             <div className={classNames(styles.item, { [styles.itemSelected]: isSelected })}>
                 {isCustomEmoji(emoji) ? (
-                    <img className={styles.customEmoji} src={emoji.src} alt={`:${emoji.shortcode}:`} />
+                    <img
+                        className={large ? styles.sticker : styles.customEmoji}
+                        src={emoji.src}
+                        alt={large ? (emoji.label ?? emoji.shortcode) : `:${emoji.shortcode}:`}
+                    />
                 ) : (
                     emoji.unicode
                 )}

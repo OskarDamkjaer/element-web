@@ -41,6 +41,8 @@ const ZERO_WIDTH_JOINER = "\u200D";
 
 export const EMOJI_HEIGHT = 35;
 export const EMOJIS_PER_ROW = 8;
+const STICKER_HEIGHT = 76;
+const STICKERS_PER_ROW = 4;
 
 const CATEGORY_CONFIG: Category[] = [
     { id: "recent", untranslatedName: _td("emoji|category_frequently_used"), emoji: "🕒" },
@@ -70,6 +72,7 @@ export interface Category {
 interface Section {
     id: string;
     name: string;
+    subtitle?: string;
     emojis: (IEmoji | CustomEmoji)[];
 }
 
@@ -151,6 +154,11 @@ export interface EmojiPickerProps {
      * Choosing one passes its key to {@link onChoose}. Custom emoji are never recorded as recently used.
      */
     customCategories?: CustomEmojiCategory[];
+    /**
+     * Whether to pick stickers rather than emoji: only the custom categories are shown, as large tiles,
+     * without category tabs or quick reactions. Defaults to false.
+     */
+    stickers?: boolean;
 }
 
 /** Convert recent emoji characters to emoji data, removing unknowns and duplicates */
@@ -224,6 +232,7 @@ export function EmojiPicker({
     getAction,
     showQuickReactions = true,
     customCategories,
+    stickers = false,
 }: EmojiPickerProps): React.ReactNode {
     const [filter, setFilter] = useState("");
     const [previewEmoji, setPreviewEmoji] = useState<IEmoji | CustomEmoji | undefined>(undefined);
@@ -268,10 +277,12 @@ export function EmojiPicker({
         const custom = (customCategories ?? []).map((cat, i) => ({
             id: `custom-${i}`,
             name: cat.name,
+            subtitle: cat.subtitle,
             emojis: filterCustomEmojis(cat.emojis, lcFilter),
         }));
+        if (stickers) return custom;
         return [builtIn[0], ...custom, ...builtIn.slice(1)];
-    }, [dataByCategory, customCategories, lcFilter]);
+    }, [dataByCategory, customCategories, lcFilter, stickers]);
 
     const [selectedCategory, setSelectedCategory] = useState<CategoryKey>(
         recentlyUsed.length > 0 ? "recent" : "people",
@@ -283,17 +294,18 @@ export function EmojiPicker({
 
     // Flatten into a list for virtuoso.
     const items = useMemo<ListItem[]>(() => {
+        const perRow = stickers ? STICKERS_PER_ROW : EMOJIS_PER_ROW;
         const flat: ListItem[] = [];
         for (const section of sections) {
             const emojis = section.emojis;
             if (emojis.length === 0) continue;
             flat.push({ type: "header", section });
-            for (let i = 0; i < emojis.length; i += EMOJIS_PER_ROW) {
-                flat.push({ type: "row", emojis: emojis.slice(i, i + EMOJIS_PER_ROW), sectionId: section.id });
+            for (let i = 0; i < emojis.length; i += perRow) {
+                flat.push({ type: "row", emojis: emojis.slice(i, i + perRow), sectionId: section.id });
             }
         }
         return flat;
-    }, [sections]);
+    }, [sections, stickers]);
 
     const onRangeChanged = useCallback(
         (range: ListRange): void => {
@@ -439,11 +451,16 @@ export function EmojiPicker({
                         <Heading as="h2" className={styles.categoryLabel}>
                             {section.name}
                         </Heading>
+                        {section.subtitle && <div className={styles.categorySubtitle}>{section.subtitle}</div>}
                     </div>
                 );
             }
             return item.emojis.map((emoji, i) => (
-                <div role="gridcell" className={styles.itemWrapper} key={isCustomEmoji(emoji) ? i : emoji.hexcode}>
+                <div
+                    role="gridcell"
+                    className={classNames(styles.itemWrapper, { [styles.stickerWrapper]: stickers })}
+                    key={isCustomEmoji(emoji) ? i : emoji.hexcode}
+                >
                     <Emoji
                         // The section is part of the ID because the same emoji can appear both in
                         // its own category and in the recently used one. Custom emoji go by their
@@ -459,11 +476,12 @@ export function EmojiPicker({
                         onMouseEnter={onHoverEmoji}
                         onMouseLeave={onHoverEmojiEnd}
                         disabled={isEmojiDisabled?.(getEmojiKey(emoji))}
+                        large={stickers}
                     />
                 </div>
             ));
         },
-        [selectedEmojis, onClickEmoji, onHoverEmoji, onHoverEmojiEnd, isEmojiDisabled, emojiIdBase],
+        [selectedEmojis, onClickEmoji, onHoverEmoji, onHoverEmojiEnd, isEmojiDisabled, emojiIdBase, stickers],
     );
 
     const pickerBodyId = useId();
@@ -483,16 +501,18 @@ export function EmojiPicker({
                 <section
                     className={styles.picker}
                     onKeyDown={onKeyDownHandler}
-                    aria-label={_t("emoji_picker|emoji_picker")}
+                    aria-label={stickers ? _t("emoji_picker|sticker_picker") : _t("emoji_picker|emoji_picker")}
                 >
-                    <Tabs
-                        categories={CATEGORY_CONFIG}
-                        enabledCategories={enabledCategories}
-                        selectedCategory={selectedCategory}
-                        onAnchorClick={scrollToCategory}
-                        pickerBodyId={pickerBodyId}
-                        getAction={getAction}
-                    />
+                    {!stickers && (
+                        <Tabs
+                            categories={CATEGORY_CONFIG}
+                            enabledCategories={enabledCategories}
+                            selectedCategory={selectedCategory}
+                            onAnchorClick={scrollToCategory}
+                            pickerBodyId={pickerBodyId}
+                            getAction={getAction}
+                        />
+                    )}
                     <Search
                         query={filter}
                         onChange={onChangeFilter}
@@ -513,7 +533,7 @@ export function EmojiPicker({
                                 ref={virtuosoRef}
                                 customScrollParent={scrollElement}
                                 data={items}
-                                defaultItemHeight={EMOJI_HEIGHT}
+                                defaultItemHeight={stickers ? STICKER_HEIGHT : EMOJI_HEIGHT}
                                 components={gridComponents}
                                 itemContent={renderItem}
                                 rangeChanged={onRangeChanged}
@@ -521,6 +541,7 @@ export function EmojiPicker({
                         )}
                     </AutoHideScrollbar>
                     {showQuickReactions &&
+                        !stickers &&
                         (previewEmoji ? (
                             <Preview emoji={previewEmoji} />
                         ) : (

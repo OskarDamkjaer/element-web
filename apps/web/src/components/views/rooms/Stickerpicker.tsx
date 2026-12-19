@@ -9,6 +9,7 @@ import React, { type JSX } from "react";
 import { type Room, ClientEvent } from "matrix-js-sdk/src/matrix";
 import { logger } from "matrix-js-sdk/src/logger";
 import { type IWidget } from "matrix-widget-api";
+import type { CustomEmojiCategory } from "@element-hq/web-shared-components";
 
 import { _t, _td } from "../../../languageHandler";
 import AppTile from "../elements/AppTile";
@@ -26,10 +27,19 @@ import GenericElementContextMenu from "../context_menus/GenericElementContextMen
 import { UPDATE_EVENT } from "../../../stores/AsyncStore";
 import StickerpackPlaceholder from "../../../../res/img/stickerpack-placeholder.png";
 import { SDKContext } from "../../../contexts/SDKContext.ts";
+import { EmojiPickerWithRecents } from "../../../emojipicker/EmojiPickerWithRecents";
+import SettingsStore from "../../../settings/SettingsStore";
+import { getAvailableImagePacks } from "../../../imagepacks/getAvailableImagePacks";
+import { type ImagePackImage, isPackUsableAs } from "../../../imagepacks/ImagePack";
+import { getStickerThumbnailUrl } from "../../../imagepacks/getStickerThumbnailUrl";
 
 // This should be below the dialog level (4000), but above the rest of the UI (1000-2000).
 // We sit in a context menu, so this should be given to the context menu.
 const STICKERPICKER_Z_INDEX = 3500;
+
+// Image pack stickers are shown in the emoji picker, so the menu takes its size
+const IMAGE_PACKS_WIDTH = 340;
+const IMAGE_PACKS_HEIGHT = 480;
 
 // Key to store the widget's AppTile under in PersistedElement
 const PERSISTED_ELEMENT_KEY = "stickerPicker";
@@ -46,6 +56,8 @@ interface IState {
     imError: string | null;
     stickerpickerWidget: UserWidget | null;
     widgetId: string | null;
+    // Whether to show the sticker picker widget rather than the room's sticker packs
+    showWidget: boolean;
 }
 
 export default class Stickerpicker extends React.PureComponent<IProps, IState> {
@@ -73,6 +85,7 @@ export default class Stickerpicker extends React.PureComponent<IProps, IState> {
             imError: null,
             stickerpickerWidget: null,
             widgetId: null,
+            showWidget: false,
         };
     }
 
@@ -232,10 +245,94 @@ export default class Stickerpicker extends React.PureComponent<IProps, IState> {
         }
     }
 
-    public getStickerpickerContent(): JSX.Element {
+    /**
+     * Get the stickers of the room's image packs, one category per pack.
+     */
+    private getStickerPacks(): { categories: CustomEmojiCategory[]; images: Map<string, ImagePackImage> } {
+        const categories: CustomEmojiCategory[] = [];
+        const images = new Map<string, ImagePackImage>();
+        if (!SettingsStore.getValue("feature_image_packs")) return { categories, images };
+
+        for (const pack of getAvailableImagePacks(this.props.room)) {
+            if (!isPackUsableAs(pack, "sticker") || pack.images.length === 0) continue;
+            categories.push({
+                id: `${pack.roomId} ${pack.stateKey}`,
+                name: pack.displayName ?? _t("common|stickerpack"),
+                subtitle: pack.attribution,
+                emojis: pack.images.map((image) => {
+                    if (!images.has(image.url)) images.set(image.url, image);
+                    return {
+                        key: image.url,
+                        shortcode: image.shortcode,
+                        label: image.body,
+                        src: getStickerThumbnailUrl(image.url, this.props.room.client) ?? "",
+                    };
+                }),
+            });
+        }
+        return { categories, images };
+    }
+
+    /**
+     * Send a sticker of the room's image packs, with the description and metadata of its image.
+     */
+    private sendImagePackSticker(image: ImagePackImage): void {
+        dis.dispatch({
+            action: "post_sticker_message",
+            data: {
+                content: { url: image.url, info: image.info ?? {} },
+                description: image.body || image.shortcode,
+                threadId: this.props.threadId,
+            },
+        });
+        this.props.setStickerPickerOpen(false);
+    }
+
+    private showsImagePacks(stickerPacks: ReturnType<Stickerpicker["getStickerPacks"]>): boolean {
+        return stickerPacks.categories.length > 0 && !this.state.showWidget && !this.state.imError;
+    }
+
+    private showWidget = (): void => {
+        this.setState({ showWidget: true });
+    };
+
+    private imagePackStickersContent(
+        categories: CustomEmojiCategory[],
+        images: Map<string, ImagePackImage>,
+    ): JSX.Element {
+        const onChoose = (url: string): boolean => {
+            const image = images.get(url);
+            if (image) this.sendImagePackSticker(image);
+            // Stickers aren't recorded as recently used emoji
+            return false;
+        };
+        return (
+            <div className="mx_Stickers_imagePacks">
+                <EmojiPickerWithRecents
+                    customCategories={categories}
+                    stickers
+                    onChoose={onChoose}
+                    onFinished={this.onFinished}
+                />
+                {this.state.stickerpickerWidget?.content?.url && (
+                    <AccessibleButton kind="link_inline" onClick={this.showWidget} className="mx_Stickers_showWidget">
+                        {_t("stickers|show_widget")}
+                    </AccessibleButton>
+                )}
+            </div>
+        );
+    }
+
+    public getStickerpickerContent(stickerPacks = this.getStickerPacks()): JSX.Element {
         // Handle integration manager errors
         if (this.state.imError) {
             return this.errorStickerpickerContent();
+        }
+
+        // The room's image packs come first, while the widget stays a click away
+        const { categories, images } = stickerPacks;
+        if (this.showsImagePacks(stickerPacks)) {
+            return this.imagePackStickersContent(categories, images);
         }
 
         // Stickers
@@ -322,6 +419,7 @@ export default class Stickerpicker extends React.PureComponent<IProps, IState> {
         if (this.props.isStickerPickerOpen) {
             this.props.setStickerPickerOpen(false);
         }
+        this.setState({ showWidget: false });
     };
 
     /**
@@ -336,11 +434,14 @@ export default class Stickerpicker extends React.PureComponent<IProps, IState> {
     public render(): React.ReactNode {
         if (!this.props.isStickerPickerOpen) return null;
 
+        const stickerPacks = this.getStickerPacks();
+        // The image pack stickers are shown in the emoji picker, which is larger than the widget
+        const showsImagePacks = this.showsImagePacks(stickerPacks);
         return (
             <ContextMenu
                 chevronFace={ChevronFace.Bottom}
-                menuWidth={this.popoverWidth}
-                menuHeight={this.popoverHeight}
+                menuWidth={showsImagePacks ? IMAGE_PACKS_WIDTH : this.popoverWidth}
+                menuHeight={showsImagePacks ? IMAGE_PACKS_HEIGHT : this.popoverHeight}
                 onFinished={this.onFinished}
                 menuPaddingTop={0}
                 menuPaddingLeft={0}
@@ -349,7 +450,10 @@ export default class Stickerpicker extends React.PureComponent<IProps, IState> {
                 mountAsChild={true}
                 {...this.props.menuPosition}
             >
-                <GenericElementContextMenu element={this.getStickerpickerContent()} onResize={this.onFinished} />
+                <GenericElementContextMenu
+                    element={this.getStickerpickerContent(stickerPacks)}
+                    onResize={this.onFinished}
+                />
             </ContextMenu>
         );
     }

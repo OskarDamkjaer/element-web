@@ -57,6 +57,8 @@ import {
     useMatrixClientContext,
 } from "../../../contexts/MatrixClientContext";
 import { UIFeature } from "../../../settings/UIFeature";
+import { getAvailableImagePacks } from "../../../imagepacks/getAvailableImagePacks";
+import { isPackUsableAs } from "../../../imagepacks/ImagePack";
 import { formatTimeLeft } from "../../../DateUtils";
 import RoomReplacedSvg from "../../../../res/img/room_replaced.svg";
 import { MessageComposerUrlPreviewWrapper } from "./MessageComposerUrlPreview";
@@ -517,7 +519,17 @@ export class MessageComposer extends React.Component<IProps, IState> {
     };
 
     private get showStickersButton(): boolean {
-        return this.state.showStickersButton && !isLocalRoom(this.props.room);
+        if (isLocalRoom(this.props.room)) return false;
+        return this.state.showStickersButton || this.hasStickerPacksWithoutWidgets();
+    }
+
+    /**
+     * Whether the room has sticker packs while widgets are turned off. The sticker button setting is forced off
+     * without widgets, but sticker packs don't need them.
+     */
+    private hasStickerPacksWithoutWidgets(): boolean {
+        if (SettingsStore.getValue(UIFeature.Widgets) || !SettingsStore.getValue("feature_image_packs")) return false;
+        return getAvailableImagePacks(this.props.room).some((pack) => isPackUsableAs(pack, "sticker"));
     }
 
     private getMenuPosition(): MenuProps | undefined {

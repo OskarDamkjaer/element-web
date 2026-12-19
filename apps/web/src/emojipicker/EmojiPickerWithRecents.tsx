@@ -15,24 +15,16 @@ import { getWebRovingAction } from "../accessibility/RovingTabIndex";
  * the recent emojis from the web app's local storage (also passes in the
  * web roving actions).
  */
-export function EmojiPickerWithRecents({
-    selectedEmojis,
-    onChoose,
-    onFinished,
-    isEmojiDisabled,
-    customCategories,
-}: Omit<EmojiPickerProps, "recentEmojis" | "onRecordRecent" | "getAction">): React.ReactNode {
+export function EmojiPickerWithRecents(
+    props: Omit<EmojiPickerProps, "recentEmojis" | "onRecordRecent" | "getAction">,
+): React.ReactNode {
     // There isn't anything for us to key the memoisation off here. This will just
     // update when the component mounts which is probably good enough.
     const recentEmojis = useMemo(() => recent.get(), []);
 
     return (
         <EmojiPicker
-            selectedEmojis={selectedEmojis}
-            onChoose={onChoose}
-            onFinished={onFinished}
-            isEmojiDisabled={isEmojiDisabled}
-            customCategories={customCategories}
+            {...props}
             getAction={getWebRovingAction}
             recentEmojis={recentEmojis}
             onRecordRecent={recent.add}

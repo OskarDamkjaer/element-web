@@ -559,4 +559,59 @@ describe("EmojiPicker", function () {
             expect(await screen.findByText(":catJAM:")).toBeInTheDocument();
         });
     });
+
+    describe("stickers", () => {
+        const stickerCategories = [
+            {
+                id: "pack",
+                name: "Cats",
+                subtitle: "By the cat",
+                emojis: [
+                    {
+                        key: "mxc://server/sleep",
+                        shortcode: "sleep",
+                        src: "data:image/png;base64,c2xlZXA=",
+                        label: "Sleeping",
+                    },
+                    { key: "mxc://server/jump", shortcode: "jump", src: "data:image/png;base64,anVtcA==" },
+                ],
+            },
+        ];
+
+        it("shows only the custom categories, as stickers", async () => {
+            render(
+                <EmojiPicker
+                    onChoose={() => false}
+                    onFinished={vi.fn()}
+                    recentEmojis={RECENT_EMOJIS}
+                    customCategories={stickerCategories}
+                    stickers
+                />,
+            );
+
+            expect(await screen.findByRole("heading", { name: "Cats" })).toBeInTheDocument();
+            expect(screen.getByText("By the cat")).toBeInTheDocument();
+            expect(screen.getByRole("region", { name: "Sticker picker" })).toBeInTheDocument();
+            expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(1);
+            expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+            expect(screen.queryByText("Quick Reactions")).not.toBeInTheDocument();
+            // Described by their description, or by their shortcode without one
+            expect(screen.getByRole("img", { name: "Sleeping" })).toBeInTheDocument();
+            expect(screen.getByRole("img", { name: "jump" })).toBeInTheDocument();
+        });
+
+        it("chooses a sticker's key and filters them by shortcode", async () => {
+            const onChoose = vi.fn(() => true);
+            const { container } = render(
+                <EmojiPicker onChoose={onChoose} onFinished={vi.fn()} customCategories={stickerCategories} stickers />,
+            );
+            await screen.findByRole("img", { name: "Sleeping" });
+
+            await userEvent.type(container.querySelector("input")!, "ju");
+            await waitFor(() => expect(screen.queryByRole("img", { name: "Sleeping" })).not.toBeInTheDocument());
+
+            await userEvent.click(screen.getByRole("img", { name: "jump" }));
+            expect(onChoose).toHaveBeenCalledWith("mxc://server/jump");
+        });
+    });
 });

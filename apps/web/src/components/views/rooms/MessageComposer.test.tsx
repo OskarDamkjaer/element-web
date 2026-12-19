@@ -42,6 +42,11 @@ import { TimelineRenderingType, type RoomContextType } from "../../../contexts/R
 import { RoomUploadContextProvider } from "../../../viewmodels/room/RoomUploadViewModel.tsx";
 import { SDKContext } from "../../../contexts/SDKContext.ts";
 import { SDKContextClass } from "../../../contexts/SDKContextClass.ts";
+import { UIFeature } from "../../../settings/UIFeature";
+import { getAvailableImagePacks } from "../../../imagepacks/getAvailableImagePacks";
+import { type ImagePack } from "../../../imagepacks/ImagePack";
+
+vi.mock("../../../imagepacks/getAvailableImagePacks", () => ({ getAvailableImagePacks: vi.fn().mockReturnValue([]) }));
 
 const openStickerPicker = async (): Promise<void> => {
     await userEvent.click(screen.getByLabelText("More options"));
@@ -256,6 +261,44 @@ describe("MessageComposer", () => {
         it("should not render the send button", () => {
             wrapAndRender({ room });
             expect(screen.queryByLabelText("Send message")).not.toBeInTheDocument();
+        });
+
+        describe("with widgets turned off", () => {
+            const stickerPack = (usage: string[]): ImagePack => ({
+                roomId: room.roomId,
+                stateKey: "",
+                usage,
+                images: [{ shortcode: "party", url: "mxc://server/party" }],
+                isEnabledGlobally: false,
+            });
+
+            beforeEach(() => {
+                const realGetValue = SettingsStore.getValue;
+                vi.spyOn(SettingsStore, "getValue").mockImplementation((name, roomId) => {
+                    if (name === UIFeature.Widgets) return false;
+                    if (name === "feature_image_packs") return true;
+                    return realGetValue(name, roomId);
+                });
+            });
+
+            afterEach(() => {
+                vi.mocked(SettingsStore.getValue).mockRestore();
+                vi.mocked(getAvailableImagePacks).mockReturnValue([]);
+            });
+
+            it("shows the sticker button when the room has sticker packs", async () => {
+                vi.mocked(getAvailableImagePacks).mockReturnValue([stickerPack(["sticker"])]);
+                wrapAndRender({ room });
+                await userEvent.click(screen.getByLabelText("More options"));
+                expect(screen.getByLabelText("Sticker")).toBeInTheDocument();
+            });
+
+            it("hides the sticker button when the room only has emoticon packs", async () => {
+                vi.mocked(getAvailableImagePacks).mockReturnValue([stickerPack(["emoticon"])]);
+                wrapAndRender({ room });
+                await userEvent.click(screen.getByLabelText("More options"));
+                expect(screen.queryByLabelText("Sticker")).not.toBeInTheDocument();
+            });
         });
 
         describe("when a message has been entered", () => {
