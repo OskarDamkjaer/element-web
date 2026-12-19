@@ -54,3 +54,13 @@ export interface ImagePack {
 export function isPackUsableAs(pack: ImagePack, usage: ImagePackUsage): boolean {
     return pack.usage.length === 0 || pack.usage.includes(usage);
 }
+
+/**
+ * Get the alt text of an image sent as a custom emoticon.
+ *
+ * @param image - The image.
+ * @returns Its description, or its shortcode if it has none, as the spec asks.
+ */
+export function getEmoticonAltText(image: ImagePackImage): string {
+    return image.body || image.shortcode;
+}

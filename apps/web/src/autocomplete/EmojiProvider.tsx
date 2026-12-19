@@ -25,6 +25,9 @@ import SettingsStore from "../settings/SettingsStore";
 import { type TimelineRenderingType } from "../contexts/RoomContext";
 import * as recent from "../emojipicker/recent";
 import { filterBoolean } from "../utils/arrays";
+import { getAvailableImagePacks } from "../imagepacks/getAvailableImagePacks";
+import { isPackUsableAs } from "../imagepacks/ImagePack";
+import { getEmoticonThumbnailUrl } from "../imagepacks/getEmoticonThumbnailUrl";
 
 const LIMIT = 20;
 
@@ -73,7 +76,10 @@ export default class EmojiProvider extends AutocompleteProvider {
     public nameMatcher: QueryMatcher<ISortedEmoji>;
     private readonly recentlyUsed: Emoji[];
 
-    public constructor(room: Room, renderingType?: TimelineRenderingType) {
+    public constructor(
+        private readonly room: Room,
+        renderingType?: TimelineRenderingType,
+    ) {
         super({ commandRegex: EMOJI_REGEX, renderingType });
         this.matcher = new QueryMatcher<ISortedEmoji>(SORTED_EMOJI, {
             keys: [],
@@ -154,7 +160,7 @@ export default class EmojiProvider extends AutocompleteProvider {
             completions = recentlyUsedAutocomplete.concat(completions);
             completions = uniqBy(completions, "emoji");
 
-            return completions.map((c) => ({
+            const emojiCompletions = completions.map((c) => ({
                 completion: c.emoji.unicode,
                 component: (
                     <PillCompletion title={`:${c.emoji.shortcodes[0]}:`} aria-label={c.emoji.unicode}>
@@ -163,8 +169,47 @@ export default class EmojiProvider extends AutocompleteProvider {
                 ),
                 range: range!,
             }));
+            // Custom emoticons come first, as they're specific to the room.
+            return [...this.getEmoticonCompletions(trimmedMatch, range!), ...emojiCompletions];
         }
         return [];
+    }
+
+    /**
+     * Get completions for the custom emoticons of the room's image packs whose shortcode contains the query.
+     * Those with the query earliest in their shortcode come first, then they go in the order of the packs.
+     * Each names its pack, to tell apart emoticons with the same shortcode.
+     */
+    private getEmoticonCompletions(query: string, range: ISelectionRange): ICompletion[] {
+        if (!SettingsStore.getValue("feature_image_packs")) return [];
+
+        // The packs are read on every query, so that changes to them show up while the composer is open.
+        const emoticons = getAvailableImagePacks(this.room)
+            .filter((pack) => isPackUsableAs(pack, "emoticon"))
+            .flatMap((pack) => pack.images.map((image) => ({ image, packName: pack.displayName })));
+
+        const lowerCaseQuery = query.toLowerCase();
+        const matches = emoticons
+            .map((emoticon) => ({ ...emoticon, index: emoticon.image.shortcode.toLowerCase().indexOf(lowerCaseQuery) }))
+            .filter(({ index }) => index >= 0);
+        // The earlier the query is in the shortcode the better the match, so shortcodes starting with it come first.
+        return sortBy(matches, ({ index }) => index)
+            .slice(0, LIMIT)
+            .map(({ image, packName }) => {
+                const shortcode = `:${image.shortcode}:`;
+                const src = getEmoticonThumbnailUrl(image.url, this.room.client);
+                return {
+                    type: "emoticon",
+                    completion: shortcode,
+                    emoticon: image,
+                    component: (
+                        <PillCompletion title={shortcode} description={packName} aria-label={shortcode}>
+                            <img className="mx_Autocomplete_Completion_emoticon" src={src ?? undefined} alt="" />
+                        </PillCompletion>
+                    ),
+                    range,
+                };
+            });
     }
 
     public getName(): string {

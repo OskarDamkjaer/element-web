@@ -51,6 +51,18 @@ Please see LICENSE files in the repository root for full details.
             user-select: all;
         }
 
+        .mx_EmoticonPart {
+            img {
+                height: var(--cpd-space-5x);
+                vertical-align: middle;
+            }
+
+            /* The part's text stays in the DOM for the editor to read, but only the image is shown */
+            .mx_EmoticonPart_text {
+                font-size: 0;
+            }
+        }
+
         &.mx_BasicMessageComposer_input_shouldShowPillAvatar {
             span.mx_UserPill,
             span.mx_RoomPill,

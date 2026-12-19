@@ -11,6 +11,7 @@ import { type Part, type CommandPartCreator, type PartCreator } from "./parts";
 import type DocumentPosition from "./position";
 import { type ICompletion, type ISelectionRange } from "../autocomplete/Autocompleter";
 import type Autocomplete from "../components/views/rooms/Autocomplete";
+import { getEmoticonAltText } from "../imagepacks/ImagePack";
 
 export interface ICallback {
     replaceParts?: Part[];
@@ -103,6 +104,12 @@ export default class AutocompleteWrapperModel {
             case "command":
                 // command needs special handling for auto complete, but also renders as plain texts
                 return [(this.partCreator as CommandPartCreator).command(text)];
+            case "emoticon": {
+                const image = completion.emoticon;
+                return image
+                    ? [this.partCreator.emoticon(image.shortcode, image.url, getEmoticonAltText(image))]
+                    : this.partCreator.plainWithEmoji(text);
+            }
             default:
                 // used for emoji and other plain text completion replacement
                 return this.partCreator.plainWithEmoji(text);

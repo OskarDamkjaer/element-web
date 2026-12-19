@@ -11,7 +11,7 @@ Please see LICENSE files in the repository root for full details.
 import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import EditorModel from "./model";
-import { htmlSerializeFromMdIfNeeded, htmlSerializeIfNeeded } from "./serialize";
+import { htmlSerializeFromMdIfNeeded, htmlSerializeIfNeeded, textSerialize } from "./serialize";
 import { createPartCreator } from "./__mocks__";
 import { type IConfigOptions } from "../IConfigOptions";
 import SettingsStore from "../settings/SettingsStore";
@@ -206,6 +206,59 @@ describe("editor/serialize", function () {
                 <p>world</p>
                 "
             `);
+        });
+    });
+
+    describe("custom emoticons", () => {
+        const pc = createPartCreator();
+        const wave = () => pc.emoticon("wave", "mxc://server/wave", "A waving hand");
+        const waveHtml =
+            '<img data-mx-emoticon="" src="mxc://server/wave" alt="A waving hand" title="wave" height="32">';
+
+        it("turns the message into html with images", () => {
+            const model = new EditorModel([pc.plain("hello "), wave(), pc.plain(" world")], pc);
+            expect(htmlSerializeIfNeeded(model, {})).toBe(`hello ${waveHtml} world`);
+        });
+
+        it("keeps markdown working around them", () => {
+            const model = new EditorModel([pc.plain("*hello* "), wave(), pc.plain(" **world**")], pc);
+            expect(htmlSerializeIfNeeded(model, {})).toBe(`<em>hello</em> ${waveHtml} <strong>world</strong>`);
+        });
+
+        it("keeps the markdown of the next lines working after one on its own first line", () => {
+            const model = new EditorModel([wave(), pc.newline(), pc.plain("*hello*")], pc);
+            expect(htmlSerializeIfNeeded(model, {})).toBe(`${waveHtml}<br><em>hello</em>`);
+        });
+
+        it("writes their shortcode in code", () => {
+            const model = new EditorModel([pc.plain("`hello "), wave(), pc.plain("`")], pc);
+            expect(htmlSerializeIfNeeded(model, {})).toBe("<code>hello :wave:</code>");
+        });
+
+        it("escapes their attributes", () => {
+            const model = new EditorModel([pc.emoticon('a"b', "mxc://server/<x>", "<b>&</b>")], pc);
+            const html = htmlSerializeIfNeeded(model, {})!;
+            const body = new DOMParser().parseFromString(html, "text/html").body;
+            expect(body.children).toHaveLength(1);
+            const img = body.children[0];
+            expect(img.getAttribute("title")).toBe('a"b');
+            expect(img.getAttribute("src")).toBe("mxc://server/<x>");
+            expect(img.getAttribute("alt")).toBe("<b>&</b>");
+        });
+
+        it("turns the message into html with markdown off", () => {
+            const model = new EditorModel([pc.plain("*hello* <"), wave(), pc.newline(), pc.plain("world")], pc);
+            expect(htmlSerializeIfNeeded(model, { useMarkdown: false })).toBe(`*hello* &lt;${waveHtml}<br>world`);
+        });
+
+        it("leaves text looking like a placeholder alone", () => {
+            const model = new EditorModel([pc.plain("\uE0009\uE001 "), wave()], pc);
+            expect(htmlSerializeIfNeeded(model, {})).toBe(`\uE0009\uE001 ${waveHtml}`);
+        });
+
+        it("puts their shortcode in the plain text body", () => {
+            const model = new EditorModel([pc.plain("hello "), wave()], pc);
+            expect(textSerialize(model)).toBe("hello :wave:");
         });
     });
 });

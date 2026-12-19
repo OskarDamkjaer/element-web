@@ -129,4 +129,29 @@ describe("WysiwygAutocomplete", () => {
         // and that they are the mock completions
         mockCompletion.forEach(({ completion }) => expect(screen.getByText(completion)).toBeInTheDocument());
     });
+
+    it("does not suggest custom emoticons, which it can't insert", async () => {
+        const completions: ICompletion[] = [
+            {
+                type: "emoticon",
+                completion: ":wave:",
+                emoticon: { shortcode: "wave", url: "mxc://server/wave" },
+                range: { start: 1, end: 1 },
+                component: <div>:wave:</div>,
+            },
+            { completion: "👋", range: { start: 1, end: 1 }, component: <div>👋</div> },
+        ];
+        getCompletionsSpy.mockResolvedValue([
+            {
+                completions,
+                provider: constructMockProvider(completions),
+                command: { command: ["truthy"] as RegExpExecArray },
+            },
+        ]);
+
+        renderComponent({ suggestion: { keyChar: ":", text: "wa", type: "custom" } });
+
+        await waitFor(() => expect(screen.getByText("👋")).toBeInTheDocument());
+        expect(screen.queryByText(":wave:")).not.toBeInTheDocument();
+    });
 });

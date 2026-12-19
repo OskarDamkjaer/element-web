@@ -10,7 +10,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { describe, it, expect } from "vitest";
 
-import { EmojiPart, PlainPart } from "./parts";
+import { EmojiPart, PlainPart, Type } from "./parts";
 import { createPartCreator } from "./__mocks__";
 
 describe("editor/parts", () => {
@@ -34,5 +34,66 @@ describe("editor/parts", () => {
         const pc = createPartCreator();
         const part = pc.roomPill("#room:server");
         expect(() => part.toDOMNode()).not.toThrow();
+    });
+
+    describe("emoticon", () => {
+        const emoticon = () => createPartCreator().emoticon("wave", "mxc://server/wave", "A waving hand");
+
+        it("has the shortcode in colons as text and can't be edited", () => {
+            const part = emoticon();
+            expect(part.type).toBe(Type.Emoticon);
+            expect(part.text).toBe(":wave:");
+            expect(part.canEdit).toBe(false);
+            expect(part.appendUntilRejected("x", "")).toBe("x");
+            expect(part.text).toBe(":wave:");
+        });
+
+        it("renders an image with the text hidden next to it", () => {
+            const node = emoticon().toDOMNode() as HTMLElement;
+            expect(node.className).toBe("mx_EmoticonPart");
+            expect(node.getAttribute("contenteditable")).toBe("false");
+            expect(node.title).toBe(":wave:");
+            expect(node.textContent).toBe(":wave:");
+
+            const img = node.querySelector("img")!;
+            expect(img.getAttribute("alt")).toBe("A waving hand");
+            expect(img.getAttribute("src")).toMatch(
+                /^https:\/\/server\/_matrix\/.*\/thumbnail\/server\/wave\?.*height=32/,
+            );
+        });
+
+        it("updates a node of another emoticon", () => {
+            const node = emoticon().toDOMNode() as HTMLElement;
+            const other = createPartCreator().emoticon("smile", "mxc://server/smile", ":smile:");
+            expect(other.canUpdateDOMNode(node)).toBe(true);
+            other.updateDOMNode(node);
+            expect(node.title).toBe(":smile:");
+            expect(node.textContent).toBe(":smile:");
+            expect(node.querySelector("img")!.getAttribute("alt")).toBe(":smile:");
+            expect(node.querySelector("img")!.getAttribute("src")).toContain("/server/smile");
+        });
+
+        it("doesn't update the node of another part", () => {
+            const node = new PlainPart("text").toDOMNode() as HTMLElement;
+            expect(emoticon().canUpdateDOMNode(node)).toBe(false);
+        });
+
+        it("can be serialized and deserialized", () => {
+            const pc = createPartCreator();
+            const serialized = emoticon().serialize();
+            expect(serialized).toEqual({
+                type: Type.Emoticon,
+                text: ":wave:",
+                shortcode: "wave",
+                url: "mxc://server/wave",
+                alt: "A waving hand",
+            });
+            expect(pc.deserializePart(serialized)).toEqual(emoticon());
+        });
+
+        it("isn't deserialized without a URL", () => {
+            const pc = createPartCreator();
+            expect(pc.deserializePart({ ...emoticon().serialize(), url: "" })).toBeUndefined();
+        });
     });
 });

@@ -21,6 +21,7 @@ import type AutocompleteProvider from "./AutocompleteProvider";
 import SpaceProvider from "./SpaceProvider";
 import { TimelineRenderingType } from "../contexts/RoomContext";
 import { filterBoolean } from "../utils/arrays";
+import { type ImagePackImage } from "../imagepacks/ImagePack";
 
 export interface ISelectionRange {
     beginning?: boolean; // whether the selection is in the first block of the editor or not
@@ -29,8 +30,10 @@ export interface ISelectionRange {
 }
 
 export interface ICompletion {
-    type?: "at-room" | "command" | "community" | "room" | "user";
+    type?: "at-room" | "command" | "community" | "room" | "user" | "emoticon";
     completion: string;
+    /** For emoticon completions only: the image of the custom emoticon. */
+    emoticon?: ImagePackImage;
     completionId?: string;
     component: ReactElement<RefAttributes<HTMLElement> & HTMLAttributes<HTMLElement>>;
     range: ISelectionRange;

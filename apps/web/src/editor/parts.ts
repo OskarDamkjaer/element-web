@@ -19,6 +19,7 @@ import defaultDispatcher from "../dispatcher/dispatcher";
 import { Action } from "../dispatcher/actions";
 import SettingsStore from "../settings/SettingsStore";
 import { getFirstGrapheme, graphemeSegmenter } from "../utils/strings";
+import { getEmoticonThumbnailUrl } from "../imagepacks/getEmoticonThumbnailUrl";
 
 const REGIONAL_EMOJI_SEPARATOR = String.fromCodePoint(0x200b);
 
@@ -33,7 +34,15 @@ interface ISerializedPillPart {
     resourceId?: string;
 }
 
-export type SerializedPart = ISerializedPart | ISerializedPillPart;
+interface ISerializedEmoticonPart {
+    type: Type.Emoticon;
+    text: string;
+    shortcode: string;
+    url: string;
+    alt: string;
+}
+
+export type SerializedPart = ISerializedPart | ISerializedPillPart | ISerializedEmoticonPart;
 
 export enum Type {
     Plain = "plain",
@@ -44,6 +53,7 @@ export enum Type {
     RoomPill = "room-pill",
     AtRoomPill = "at-room-pill",
     PillCandidate = "pill-candidate",
+    Emoticon = "emoticon",
 }
 
 interface IBasePart {
@@ -76,7 +86,14 @@ interface IPillPart extends Omit<IBasePart, "type" | "resourceId"> {
     resourceId: string;
 }
 
-export type Part = IBasePart | IPillCandidatePart | IPillPart;
+interface IEmoticonPart extends Omit<IBasePart, "type"> {
+    type: Type.Emoticon;
+    shortcode: string;
+    url: string;
+    alt: string;
+}
+
+export type Part = IBasePart | IPillCandidatePart | IPillPart | IEmoticonPart;
 
 abstract class BasePart {
     protected _text: string;
@@ -417,6 +434,78 @@ export class EmojiPart extends BasePart implements IBasePart {
     }
 }
 
+/**
+ * A custom emoticon from an image pack, shown as an inline image.
+ * Its text is the shortcode in colons, which is also what the plain text body of the message gets.
+ */
+export class EmoticonPart extends BasePart implements IEmoticonPart {
+    /**
+     * @param shortcode - The shortcode of the emoticon, e.g. `wave`.
+     * @param url - The `mxc://` URL of the image.
+     * @param alt - The alt text of the image.
+     * @param src - The HTTP URL of the image shown in the composer.
+     */
+    public constructor(
+        public readonly shortcode: string,
+        public readonly url: string,
+        public readonly alt: string,
+        private readonly src: string,
+    ) {
+        super(`:${shortcode}:`);
+    }
+
+    protected acceptsInsertion(): boolean {
+        return false;
+    }
+
+    protected acceptsRemoval(): boolean {
+        return false;
+    }
+
+    public toDOMNode(): Node {
+        // The text stays in the DOM, hidden, so that the editor finds the part's text when reading the DOM back.
+        const text = document.createElement("span");
+        text.className = "mx_EmoticonPart_text";
+        text.setAttribute("aria-hidden", "true");
+        const container = document.createElement("span");
+        container.className = "mx_EmoticonPart";
+        container.setAttribute("contentEditable", "false");
+        container.append(document.createElement("img"), text);
+        this.updateDOMNode(container);
+        return container;
+    }
+
+    public updateDOMNode(node: HTMLElement): void {
+        const [img, text] = node.childNodes as NodeListOf<HTMLElement>;
+        if (node.title !== this.text) node.title = this.text;
+        if (img.getAttribute("src") !== this.src) img.setAttribute("src", this.src);
+        if (img.getAttribute("alt") !== this.alt) img.setAttribute("alt", this.alt);
+        if (text.textContent !== this.text) text.textContent = this.text;
+    }
+
+    public canUpdateDOMNode(node: HTMLElement): boolean {
+        return node.nodeName === "SPAN" && node.className === "mx_EmoticonPart";
+    }
+
+    public get type(): IEmoticonPart["type"] {
+        return Type.Emoticon;
+    }
+
+    public get canEdit(): boolean {
+        return false;
+    }
+
+    public serialize(): ISerializedEmoticonPart {
+        return {
+            type: this.type,
+            text: this.text,
+            shortcode: this.shortcode,
+            url: this.url,
+            alt: this.alt,
+        };
+    }
+}
+
 class RoomPillPart extends PillPart {
     public constructor(
         resourceId: string,
@@ -606,6 +695,8 @@ export class PartCreator {
                 return part.resourceId ? this.roomPill(part.resourceId) : undefined;
             case Type.UserPill:
                 return part.resourceId ? this.userPill(part.text, part.resourceId) : undefined;
+            case Type.Emoticon:
+                return part.shortcode && part.url ? this.emoticon(part.shortcode, part.url, part.alt ?? "") : undefined;
         }
     }
 
@@ -619,6 +710,18 @@ export class PartCreator {
 
     public emoji(text: string): EmojiPart {
         return new EmojiPart(text);
+    }
+
+    /**
+     * Create a custom emoticon part.
+     *
+     * @param shortcode - The shortcode of the emoticon, e.g. `wave`.
+     * @param url - The `mxc://` URL of the image.
+     * @param alt - The alt text of the image.
+     */
+    public emoticon(shortcode: string, url: string, alt: string): EmoticonPart {
+        const src = getEmoticonThumbnailUrl(url, this.client);
+        return new EmoticonPart(shortcode, url, alt, src ?? "");
     }
 
     public pillCandidate(text: string): PillCandidatePart {

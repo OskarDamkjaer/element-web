@@ -17,11 +17,28 @@ import SettingsStore from "../settings/SettingsStore";
 import SdkConfig from "../SdkConfig";
 import { type Part, Type } from "./parts";
 
+type EmoticonPart = Extract<Part, { type: Type.Emoticon }>;
+
+// Custom emoticons are written as placeholders until the HTML is built: the markdown parser would escape their
+// HTML, or treat a line starting with one as an HTML block. It passes private use characters through unchanged.
+const EMOTICON_PLACEHOLDER_REGEX = /\uE000(\d+)\uE001/;
+
+function emoticonPlaceholder(index: number): string {
+    return `\uE000${index}\uE001`;
+}
+
+/**
+ * Turn an editor model into markdown. Custom emoticons are written as placeholders that
+ * {@link htmlSerializeIfNeeded} replaces with images.
+ */
 export function mdSerialize(model: EditorModel): string {
+    let emoticonIndex = 0;
     return model.parts.reduce((html, part) => {
         switch (part.type) {
             case Type.Newline:
                 return html + "\n";
+            case Type.Emoticon:
+                return html + emoticonPlaceholder(emoticonIndex++);
             case Type.Plain:
             case Type.Emoji:
             case Type.Command:
@@ -55,12 +72,71 @@ export function htmlSerializeIfNeeded(
     model: EditorModel,
     { forceHTML = false, useMarkdown = true }: ISerializeOpts = {},
 ): string | undefined {
-    if (!useMarkdown) {
-        return escapeHtml(textSerialize(model)).replace(/\n/g, "<br/>");
+    const emoticons = model.parts.filter((part): part is EmoticonPart => part.type === Type.Emoticon);
+    if (!emoticons.length) {
+        if (!useMarkdown) {
+            return escapeHtml(textSerialize(model)).replace(/\n/g, "<br/>");
+        }
+        return htmlSerializeFromMdIfNeeded(mdSerialize(model), { forceHTML });
     }
 
-    const md = mdSerialize(model);
-    return htmlSerializeFromMdIfNeeded(md, { forceHTML });
+    let html: string | undefined;
+    if (useMarkdown) {
+        html = htmlSerializeFromMdIfNeeded(mdSerialize(model), { forceHTML: true });
+    } else {
+        let emoticonIndex = 0;
+        const text = model.parts
+            .map((part) =>
+                part.type === Type.Emoticon ? emoticonPlaceholder(emoticonIndex++) : textSerializePart(part),
+            )
+            .join("");
+        html = escapeHtml(text).replace(/\n/g, "<br/>");
+    }
+    return html && replaceEmoticonPlaceholders(html, emoticons);
+}
+
+/**
+ * Replace the emoticon placeholders of some HTML with `<img data-mx-emoticon>` images. In code, where an image
+ * can't be shown, they are replaced with their shortcode in colons instead.
+ *
+ * @param html - The HTML with placeholders.
+ * @param emoticons - The emoticon parts, in the order of their placeholders.
+ * @returns The HTML with the emoticons.
+ */
+function replaceEmoticonPlaceholders(html: string, emoticons: EmoticonPart[]): string {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    const textNodes: Text[] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        textNodes.push(node as Text);
+    }
+
+    for (const textNode of textNodes) {
+        // Splitting on a regex with a capture group alternates the text around the placeholders and their indexes.
+        const pieces = textNode.data.split(EMOTICON_PLACEHOLDER_REGEX);
+        if (pieces.length === 1) continue;
+
+        const inCode = !!textNode.parentElement?.closest("code, pre");
+        textNode.replaceWith(
+            ...pieces.map((piece, i) => {
+                if (i % 2 === 0) return piece;
+                const emoticon = emoticons[Number(piece)];
+                if (!emoticon) return emoticonPlaceholder(Number(piece));
+                return inCode ? emoticon.text : createEmoticonImage(doc, emoticon);
+            }),
+        );
+    }
+    return doc.body.innerHTML;
+}
+
+function createEmoticonImage(doc: Document, emoticon: EmoticonPart): HTMLImageElement {
+    const img = doc.createElement("img");
+    img.setAttribute("data-mx-emoticon", "");
+    img.setAttribute("src", emoticon.url);
+    img.setAttribute("alt", emoticon.alt);
+    img.setAttribute("title", emoticon.shortcode);
+    img.setAttribute("height", "32");
+    return img;
 }
 
 export function htmlSerializeFromMdIfNeeded(md: string, { forceHTML = false } = {}): string | undefined {
@@ -176,6 +252,7 @@ function textSerializePart(part: Part): string {
         case Type.Command:
         case Type.PillCandidate:
         case Type.AtRoomPill:
+        case Type.Emoticon:
             return part.text;
         case Type.RoomPill:
             // Here we use the resourceId for compatibility with non-rich text clients

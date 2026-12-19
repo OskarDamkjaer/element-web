@@ -8,12 +8,17 @@ Please see LICENSE files in the repository root for full details.
 
 // @vitest-environment happy-dom
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { stubClient, mkStubRoom } from "test-utils";
 
 import EmojiProvider from "./EmojiProvider";
 import { add } from "../emojipicker/recent";
 import { MatrixClientPeg } from "../MatrixClientPeg";
+import SettingsStore from "../settings/SettingsStore";
+import { getAvailableImagePacks } from "../imagepacks/getAvailableImagePacks";
+import { type ImagePack } from "../imagepacks/ImagePack";
+
+vi.mock("../imagepacks/getAvailableImagePacks", () => ({ getAvailableImagePacks: vi.fn().mockReturnValue([]) }));
 
 const EMOJI_SHORTCODES = [
     ":+1",
@@ -38,6 +43,7 @@ const TOO_SHORT_EMOJI_SHORTCODE = [{ emojiShortcode: ":o", expectedEmoji: "⭕�
 
 interface CompletionComponentProps {
     title: string;
+    description?: string;
 }
 
 describe("EmojiProvider", function () {
@@ -93,5 +99,97 @@ describe("EmojiProvider", function () {
         expect((completionsList[0]?.component?.props as CompletionComponentProps).title).toEqual(":heart:");
         expect((completionsList[1]?.component?.props as CompletionComponentProps).title).toEqual(":heartpulse:");
         expect((completionsList[2]?.component?.props as CompletionComponentProps).title).toEqual(":heart_eyes:");
+    });
+
+    describe("custom emoticons", () => {
+        const range = { beginning: true, start: 0, end: 4 };
+        let imagePacksEnabled: boolean;
+
+        function pack(stateKey: string, shortcodes: string[], usage: string[] = []): ImagePack {
+            return {
+                roomId: "!room:server",
+                stateKey,
+                displayName: `Pack ${stateKey}`,
+                usage,
+                images: shortcodes.map((shortcode) => ({ shortcode, url: `mxc://server/${shortcode}` })),
+                isEnabledGlobally: false,
+            };
+        }
+
+        beforeEach(() => {
+            imagePacksEnabled = true;
+            const realGetValue = SettingsStore.getValue;
+            vi.spyOn(SettingsStore, "getValue").mockImplementation((name, roomId) =>
+                name === "feature_image_packs" ? imagePacksEnabled : realGetValue(name, roomId),
+            );
+            vi.mocked(getAvailableImagePacks)
+                .mockClear()
+                .mockReturnValue([
+                    pack("a", ["catJAM", "cat_wave"]),
+                    pack("b", ["sticker_cat"], ["sticker"]),
+                    pack("c", ["happycat", "dog"], ["emoticon"]),
+                ]);
+        });
+
+        afterEach(() => {
+            vi.mocked(SettingsStore.getValue).mockRestore();
+        });
+
+        it("puts shortcodes starting with the query before those containing it", async () => {
+            vi.mocked(getAvailableImagePacks).mockReturnValue([pack("a", ["happycat", "bobcat"]), pack("b", ["cat"])]);
+            const ep = new EmojiProvider(testRoom);
+            const completions = await ep.getCompletions(":cat", range);
+            expect(completions.filter((c) => c.type === "emoticon").map((c) => c.completion)).toEqual([
+                ":cat:",
+                ":bobcat:",
+                ":happycat:",
+            ]);
+        });
+
+        it("come first, in pack order, matching anywhere in the shortcode", async () => {
+            const ep = new EmojiProvider(testRoom);
+            const completions = await ep.getCompletions(":CAT", range);
+
+            expect(completions.slice(0, 3).map((c) => [c.type, c.completion, c.emoticon?.url])).toEqual([
+                ["emoticon", ":catJAM:", "mxc://server/catJAM"],
+                ["emoticon", ":cat_wave:", "mxc://server/cat_wave"],
+                ["emoticon", ":happycat:", "mxc://server/happycat"],
+            ]);
+            // Each names its pack
+            expect(
+                completions.slice(0, 3).map((c) => (c.component?.props as CompletionComponentProps).description),
+            ).toEqual(["Pack a", "Pack a", "Pack c"]);
+            // Followed by regular emoji
+            expect(completions[3].type).toBeUndefined();
+            expect(completions[3].completion).toBe("🐱");
+        });
+
+        it("sees changes to the packs between queries", async () => {
+            const ep = new EmojiProvider(testRoom);
+            await ep.getCompletions(":cat", range);
+            vi.mocked(getAvailableImagePacks).mockReturnValue([pack("new", ["cat_new"])]);
+            const completions = await ep.getCompletions(":cat", range);
+            expect(completions.filter((c) => c.type === "emoticon").map((c) => c.completion)).toEqual([":cat_new:"]);
+        });
+
+        it("suggests at most 20", async () => {
+            vi.mocked(getAvailableImagePacks).mockReturnValue([
+                pack(
+                    "many",
+                    Array.from({ length: 30 }, (_, i) => `cat${i}`),
+                ),
+            ]);
+            const ep = new EmojiProvider(testRoom);
+            const completions = await ep.getCompletions(":cat", range);
+            expect(completions.filter((c) => c.type === "emoticon")).toHaveLength(20);
+        });
+
+        it("aren't suggested with image packs disabled", async () => {
+            imagePacksEnabled = false;
+            const ep = new EmojiProvider(testRoom);
+            const completions = await ep.getCompletions(":cat", range);
+            expect(completions.some((c) => c.type === "emoticon")).toBe(false);
+            expect(getAvailableImagePacks).not.toHaveBeenCalled();
+        });
     });
 });

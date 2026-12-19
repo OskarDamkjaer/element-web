@@ -33,6 +33,8 @@ interface IProps {
     selection: ISelectionRange;
     // The room in which we're autocompleting
     room: Room;
+    // Whether the composer can insert custom emoticons. They are only suggested if it can.
+    supportsEmoticons?: boolean;
 }
 
 interface IState {
@@ -133,7 +135,7 @@ export default class Autocomplete extends React.PureComponent<IProps, IState> {
 
     private async processQuery(query: string, selection: ISelectionRange): Promise<void> {
         if (!this.autocompleter) return;
-        const completions = await this.autocompleter.getCompletions(
+        let completions = await this.autocompleter.getCompletions(
             query,
             selection,
             this.state.forceComplete,
@@ -142,6 +144,12 @@ export default class Autocomplete extends React.PureComponent<IProps, IState> {
         // Only ever process the completions for the most recent query being processed
         if (query !== this.queryRequested) {
             return;
+        }
+        if (!this.props.supportsEmoticons) {
+            completions = completions.map((providerCompletions) => ({
+                ...providerCompletions,
+                completions: providerCompletions.completions.filter((completion) => completion.type !== "emoticon"),
+            }));
         }
         await this.processCompletions(completions);
     }

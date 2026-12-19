@@ -8,12 +8,13 @@ Please see LICENSE files in the repository root for full details.
 
 // @vitest-environment jsdom
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { type MatrixEvent } from "matrix-js-sdk/src/matrix";
 
 import { parseEvent } from "./deserialize";
 import { type Part } from "./parts";
 import { createPartCreator } from "./__mocks__";
+import SettingsStore from "../settings/SettingsStore";
 
 const FOUR_SPACES = " ".repeat(4);
 
@@ -385,6 +386,50 @@ describe("editor/deserialize", function () {
             const html = "> \\<del>no formatting here\\</del>";
             const parts = normalize(parseEvent(htmlMessage(html), createPartCreator()));
             expect(parts).toMatchSnapshot();
+        });
+    });
+    describe("custom emoticons", () => {
+        const wave = '<img data-mx-emoticon src="mxc://server/wave" alt="A waving hand" title=":wave:" height="32">';
+        let imagePacksEnabled: boolean;
+
+        beforeEach(() => {
+            imagePacksEnabled = true;
+            vi.spyOn(SettingsStore, "getValue").mockImplementation(
+                (name) => name === "feature_image_packs" && imagePacksEnabled,
+            );
+        });
+
+        afterEach(() => {
+            vi.mocked(SettingsStore.getValue).mockRestore();
+        });
+
+        it("turns them back into emoticon parts", () => {
+            const parts = normalize(parseEvent(htmlMessage(`hi ${wave}!`), createPartCreator()));
+            expect(parts).toEqual([
+                { type: "plain", text: "hi " },
+                { type: "emoticon", text: ":wave:", shortcode: "wave", url: "mxc://server/wave", alt: "A waving hand" },
+                { type: "plain", text: "!" },
+            ]);
+        });
+
+        it("takes the shortcode from the alt text without a title", () => {
+            const html = '<img data-mx-emoticon src="mxc://server/wave" alt=":wave:">';
+            const parts = normalize(parseEvent(htmlMessage(html), createPartCreator()));
+            expect(parts).toEqual([
+                { type: "emoticon", text: ":wave:", shortcode: "wave", url: "mxc://server/wave", alt: ":wave:" },
+            ]);
+        });
+
+        it("keeps images that aren't from the media repository as markdown", () => {
+            const html = '<img data-mx-emoticon src="https://example.org/wave.png" alt="wave" title="wave">';
+            const parts = normalize(parseEvent(htmlMessage(html), createPartCreator()));
+            expect(parts).toEqual([{ type: "plain", text: "![wave](https://example.org/wave.png)" }]);
+        });
+
+        it("keeps them as markdown with image packs disabled", () => {
+            imagePacksEnabled = false;
+            const parts = normalize(parseEvent(htmlMessage(wave), createPartCreator()));
+            expect(parts).toEqual([{ type: "plain", text: "![A waving hand](mxc://server/wave)" }]);
         });
     });
     describe("plaintext messages", function () {

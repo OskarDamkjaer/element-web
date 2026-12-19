@@ -16,6 +16,7 @@ import SdkConfig from "../SdkConfig";
 import Markdown from "../Markdown";
 import { textToHtmlRainbow } from "../utils/colour";
 import { stripPlainReply } from "../utils/Reply";
+import SettingsStore from "../settings/SettingsStore";
 
 const LIST_TYPES = ["UL", "OL", "LI"];
 
@@ -102,8 +103,26 @@ function parseLink(n: Node, pc: PartCreator, opts: IParseOptions): Part[] {
 }
 
 function parseImage(n: Node, pc: PartCreator, opts: IParseOptions): Part[] {
-    const { alt, src } = n as HTMLImageElement;
+    const img = n as HTMLImageElement;
+    if (img.hasAttribute("data-mx-emoticon") && SettingsStore.getValue("feature_image_packs")) {
+        const emoticon = parseEmoticon(img, pc);
+        if (emoticon) return [emoticon];
+    }
+    const { alt, src } = img;
     return pc.plainWithEmoji(`![${escape(alt)}](${src})`);
+}
+
+/**
+ * Turn a custom emoticon back into an emoticon part. Its shortcode is its title, or its alt text for emoticons
+ * without one, without the colons that some clients put around them.
+ */
+function parseEmoticon(img: HTMLImageElement, pc: PartCreator): Part | undefined {
+    // Read the attribute rather than the `src` property, which is resolved against the page's URL.
+    const url = img.getAttribute("src");
+    const alt = img.getAttribute("alt") ?? "";
+    const shortcode = (img.getAttribute("title") || alt).replace(/^:(.+):$/, "$1");
+    if (!url?.startsWith("mxc://") || !shortcode) return;
+    return pc.emoticon(shortcode, url, alt);
 }
 
 function parseCodeBlock(n: Node, pc: PartCreator, opts: IParseOptions): Part[] {

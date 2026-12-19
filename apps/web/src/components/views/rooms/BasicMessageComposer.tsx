@@ -820,6 +820,7 @@ export default class BasicMessageEditor extends React.Component<IProps, IState> 
                         onSelectionChange={this.onAutoCompleteSelectionChange}
                         selection={{ beginning: true, end: queryLen, start: queryLen }}
                         room={this.props.room}
+                        supportsEmoticons
                     />
                 </div>
             );
