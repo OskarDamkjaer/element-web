@@ -16,6 +16,12 @@ import type { DeviceClientInformation } from "../utils/device/types.ts";
 import type { UserWidget } from "../utils/WidgetUtils-types.ts";
 import { type MediaPreviewConfig } from "./media_preview.ts";
 import { type INVITE_RULES_ACCOUNT_DATA_TYPE, type InviteConfigAccountData } from "./invite-rules.ts";
+import type {
+    IMAGE_PACK_ROOMS_EVENT_TYPE,
+    ImagePackRoomsEventContent,
+    ROOM_IMAGE_PACK_EVENT_TYPE,
+    RoomImagePackEventContent,
+} from "./image-packs.ts";
 
 // Extend Matrix JS SDK types via Typescript declaration merging to support unspecced event fields and types
 declare module "matrix-js-sdk/src/types" {
@@ -44,6 +50,9 @@ declare module "matrix-js-sdk/src/types" {
         // Element custom state events
         "im.vector.web.settings": Record<string, any>;
         "org.matrix.room.preview_urls": { disable: boolean };
+
+        // Image packs, deleted by sending an empty content
+        [ROOM_IMAGE_PACK_EVENT_TYPE]: RoomImagePackEventContent | EmptyObject;
 
         // XXX unspecced usages of `m.room.*` events
         "m.room.plumbing": {
@@ -94,6 +103,9 @@ declare module "matrix-js-sdk/src/types" {
 
         // Indicate whether recovery is enabled or disabled
         "io.element.recovery": { enabled: boolean };
+
+        // Image packs enabled in all rooms
+        [IMAGE_PACK_ROOMS_EVENT_TYPE]: ImagePackRoomsEventContent;
     }
 
     export interface AudioContent {

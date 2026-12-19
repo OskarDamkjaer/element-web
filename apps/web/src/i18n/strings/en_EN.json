@@ -1560,6 +1560,8 @@
         "group_voip": "Voice & Video",
         "group_widgets": "Widgets",
         "hidebold": "Hide notification dot (only display counters badges)",
+        "image_packs": "Custom emoji and stickers",
+        "image_packs_description": "Use custom emoji and stickers from the image packs of rooms and their spaces.",
         "join_beta": "Join the beta",
         "join_beta_reload": "Joining the beta will reload %(brand)s.",
         "jump_to_date": "Scroll to date (adds /jumptodate and date headers)",
