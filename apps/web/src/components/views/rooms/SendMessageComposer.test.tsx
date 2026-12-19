@@ -26,6 +26,7 @@ import defaultDispatcher from "../../../dispatcher/dispatcher";
 import DocumentOffset from "../../../editor/offset";
 import { Layout } from "../../../settings/enums/Layout";
 import { doMaybeLocalRoomAction } from "../../../utils/local-room";
+import { getLoneSticker } from "../../../imagepacks/getLoneSticker";
 import { Action } from "../../../dispatcher/actions";
 import { ComposerType } from "../../../dispatcher/payloads/ComposerInsertPayload";
 import { ScopedRoomContextProvider } from "../../../contexts/ScopedRoomContext.tsx";
@@ -35,6 +36,8 @@ import { MessageComposerUrlPreviewViewModel } from "../../../viewmodels/composer
 import { SDKContext } from "../../../contexts/SDKContext.ts";
 import { UrlPreviewApi } from "../../../modules/UrlPreviewApi.ts";
 import { attachUrlPreviews } from "../../../utils/messages";
+
+vi.mock("../../../imagepacks/getLoneSticker", () => ({ getLoneSticker: vi.fn() }));
 
 vi.mock("../../../utils/local-room", () => ({
     doMaybeLocalRoomAction: vi.fn(),
@@ -364,6 +367,40 @@ describe("<SendMessageComposer/>", () => {
                     "m.mentions": {},
                 }),
             );
+        });
+
+        it("sends a lone custom emoticon as a sticker, as a reply if the composer is replying", async () => {
+            vi.mocked(doMaybeLocalRoomAction).mockImplementation(
+                <T,>(roomId: string, fn: (actualRoomId: string) => Promise<T>, _client?: MatrixClient) => fn(roomId),
+            );
+            const wave = {
+                shortcode: "wave",
+                url: "mxc://server/wave",
+                body: "A waving cat",
+                info: { w: 128, h: 128 },
+            };
+            vi.mocked(getLoneSticker).mockReturnValueOnce(wave);
+            mockPlatformPeg({ overrideBrowserShortcuts: vi.fn().mockReturnValue(false) });
+            const { container } = getComponent({ replyToEvent: mockEvent });
+
+            addTextToComposer(container, ":wave:");
+            fireEvent.keyDown(container.querySelector(".mx_SendMessageComposer")!, { key: "Enter" });
+
+            await waitFor(() =>
+                expect(mockClient.sendEvent).toHaveBeenCalledWith("myfakeroom", null, "m.sticker", {
+                    "body": "A waving cat",
+                    "url": "mxc://server/wave",
+                    "info": { w: 128, h: 128 },
+                    "m.relates_to": { "m.in_reply_to": { event_id: mockEvent.getId() } },
+                }),
+            );
+            expect(mockClient.sendMessage).not.toHaveBeenCalled();
+            expect(container.textContent).toBe("");
+            expect(spyDispatcher).toHaveBeenCalledWith({
+                action: "reply_to_event",
+                event: null,
+                context: TimelineRenderingType.Room,
+            });
         });
 
         // Attaching the previews can take a while in an encrypted room, and the user may cancel the

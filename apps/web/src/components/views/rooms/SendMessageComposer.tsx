@@ -15,8 +15,10 @@ import React, {
 } from "react";
 import {
     type MatrixEvent,
+    type IContent,
     type IEventRelation,
     type Room,
+    type TimelineEvents,
     EventType,
     MsgType,
     RelationType,
@@ -65,6 +67,8 @@ import { type IDiff } from "../../../editor/diff";
 import { getBlobSafeMimeType } from "../../../utils/blobs";
 import { getEmojiRegex } from "../../../HtmlUtils";
 import { attachMentions, attachRelation, attachUrlPreviews } from "../../../utils/messages";
+import { getLoneSticker } from "../../../imagepacks/getLoneSticker";
+import { type ImagePackImage } from "../../../imagepacks/ImagePack";
 import { type RoomUploadViewModel, useRoomUploadViewModel } from "../../../viewmodels/room/RoomUploadViewModel";
 import { type MessageComposerUrlPreviewViewModel } from "../../../viewmodels/composer/MessageComposerUrlPreviewViewModel";
 import { linksIn } from "../../../utils/UrlUtils";
@@ -450,6 +454,14 @@ export class SendMessageComposer extends React.Component<ISendMessageComposerPro
             }
         };
 
+        // A lone custom emoticon is sent as a sticker, if its pack has stickers
+        const sticker = shouldSend && !content ? getLoneSticker(model, this.props.room) : undefined;
+        if (sticker) {
+            clearComposerAndPushHistory();
+            this.sendSticker(sticker, replyToEvent);
+            return;
+        }
+
         if (shouldSend) {
             const { roomId } = this.props.room;
             if (!content) {
@@ -521,6 +533,37 @@ export class SendMessageComposer extends React.Component<ISendMessageComposerPro
         } else {
             clearComposerAndPushHistory();
         }
+    }
+
+    /**
+     * Send an image of an image pack as a sticker, in the thread and as the reply that the composer is for.
+     */
+    private sendSticker(image: ImagePackImage, replyToEvent?: MatrixEvent): void {
+        const content: TimelineEvents[EventType.Sticker] & IContent = {
+            body: image.body || image.shortcode,
+            url: image.url,
+            info: image.info ?? {},
+        };
+        attachRelation(content, this.props.relation);
+        if (replyToEvent) addReplyToMessageContent(content, replyToEvent);
+
+        const threadId =
+            this.props.relation?.rel_type === THREAD_RELATION_TYPE.name ? this.props.relation.event_id : null;
+        void doMaybeLocalRoomAction(
+            this.props.room.roomId,
+            (actualRoomId: string) =>
+                this.props.mxClient.sendEvent(actualRoomId, threadId ?? null, EventType.Sticker, content),
+            this.props.mxClient,
+        );
+        if (replyToEvent) {
+            // The reply is sent, so the composer stops replying
+            dis.dispatch({
+                action: "reply_to_event",
+                event: null,
+                context: this.context.timelineRenderingType,
+            });
+        }
+        dis.dispatch({ action: "message_sent" });
     }
 
     public componentWillUnmount(): void {

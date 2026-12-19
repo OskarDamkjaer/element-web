@@ -116,6 +116,49 @@ test.describe("Image packs", () => {
         await expect(emoticon).toHaveCSS("height", "48px");
     });
 
+    test("sends a lone emoticon as a sticker when its pack has stickers too", async ({ page, app }) => {
+        // Make the emoticon pack usable for anything
+        const roomId = await app.client.evaluate(
+            (client) => client.getRooms().find((r) => r.name === "Image packs")!.roomId,
+        );
+        const emoticon = await app.client.uploadContent(EMOTICON, { name: "both.png", type: "image/png" });
+        await app.client.sendStateEvent(
+            roomId,
+            "m.room.image_pack",
+            { pack: { display_name: "Both" }, images: { both: { url: emoticon.content_uri, body: "For both" } } },
+            "both",
+        );
+
+        const composer = app.getComposerField();
+        await composer.pressSequentially(":bot");
+        await page.getByRole("option", { name: ":both:" }).click();
+        await composer.press("Enter");
+
+        const lastTile = page.getByTestId("event-tile").last();
+        await expect(lastTile.getByRole("img", { name: "For both" })).toBeVisible();
+        await expect(lastTile.locator("img[data-mx-emoticon]")).toHaveCount(0);
+        // The event shows up in the timeline once the server has echoed it
+        await expect
+            .poll(() =>
+                app.client.evaluate(
+                    (client, roomId) =>
+                        client
+                            .getRoom(roomId)!
+                            .getLiveTimeline()
+                            .getEvents()
+                            .some((event) => event.getType() === "m.sticker"),
+                    roomId,
+                ),
+            )
+            .toBe(true);
+
+        // With text around it, it stays an emoticon
+        await composer.pressSequentially("hi :bot");
+        await page.getByRole("option", { name: ":both:" }).click();
+        await composer.press("Enter");
+        await expect(page.getByTestId("event-tile").last().locator("img[data-mx-emoticon]")).toBeVisible();
+    });
+
     test("creates a pack, adds an image to it and uses it in all rooms", async ({ page, app }) => {
         const dialog = await app.settings.openRoomSettings("Emoji and stickers");
 
