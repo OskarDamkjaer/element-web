@@ -338,7 +338,8 @@ describe("ImagePacksViewModel", () => {
             vm.addImages("a", [new File(["a large image"], "large.png", { type: "image/png" })]);
             await flushPromises();
 
-            expect(client.uploadContent).toHaveBeenCalledWith(small);
+            // Without its file name, which would stay on the media
+            expect(client.uploadContent).toHaveBeenCalledWith(small, { includeFilename: false });
             const content = vi.mocked(client.sendStateEvent).mock.calls[0][2] as IContent;
             expect(content.images.large.info.size).toBe(small.size);
         });

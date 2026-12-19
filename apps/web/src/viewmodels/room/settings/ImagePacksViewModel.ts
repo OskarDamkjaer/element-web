@@ -190,7 +190,10 @@ export class ImagePacksViewModel
             const added: ImagePackImageContent[] = [];
             for (const upload of uploads) {
                 const size = await getImageSize(upload);
-                const { content_uri: url } = await this.props.room.client.uploadContent(upload);
+                // The file name would stay on the media, whatever the shortcode becomes
+                const { content_uri: url } = await this.props.room.client.uploadContent(upload, {
+                    includeFilename: false,
+                });
                 added.push({ url, info: { ...size, mimetype: upload.type, size: upload.size } });
             }
 
