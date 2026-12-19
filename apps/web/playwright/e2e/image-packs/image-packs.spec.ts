@@ -100,4 +100,18 @@ test.describe("Image packs", () => {
         const sticker = page.getByTestId("event-tile").last().getByRole("img", { name: "Party time" });
         await expect(sticker).toBeVisible();
     });
+
+    test("lists the room's packs in its settings", { tag: "@screenshot" }, async ({ page, app }) => {
+        const dialog = await app.settings.openRoomSettings("Emoji and stickers");
+
+        await expect(dialog.getByText("Emoji · 1 image")).toBeVisible();
+        await expect(dialog.getByText("Stickers · 1 image")).toBeVisible();
+        await expect(dialog.getByText("By the party")).toBeVisible();
+        const stickers = page.getByRole("list", { name: "Party stickers" });
+        await expect(stickers.getByText(":party:")).toBeVisible();
+        // The sticker, also used as the pack's avatar, is animated, so it is masked
+        await expect(dialog).toMatchScreenshot("settings-tab.png", {
+            mask: [dialog.getByRole("listitem").filter({ has: stickers }).locator("img")],
+        });
+    });
 });

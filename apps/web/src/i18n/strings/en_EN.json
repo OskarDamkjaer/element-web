@@ -2249,6 +2249,9 @@
             "save": "Save Changes",
             "topic_field_label": "Room Topic"
         },
+        "image_packs": {
+            "title": "Emoji and stickers"
+        },
         "notifications": {
             "browse_button": "Browse",
             "custom_sound_prompt": "Set a new custom sound",

@@ -20,6 +20,7 @@ import {
     NotificationsIcon,
     AdvancedSettingsIcon,
     TreeIcon,
+    ReactionIcon,
 } from "@vector-im/compound-design-tokens/assets/web/icons";
 
 import TabbedView, { Tab } from "../../structures/TabbedView";
@@ -47,6 +48,7 @@ import { type SDKContextClass } from "../../../contexts/SDKContextClass";
 import { RoomSettingsTab } from "./RoomSettingsDialog-tab.ts";
 import SdkConfig from "../../../SdkConfig";
 import { isKnockJoinRule } from "../../../utils/room/isKnockJoinRule";
+import { ImagePacksRoomSettingsTab, roomHasImagePacks } from "../settings/tabs/room/ImagePacksRoomSettingsTab";
 
 interface IProps {
     roomId: string;
@@ -198,6 +200,17 @@ class RoomSettingsDialog extends React.Component<IProps, IState> {
                     <TreeIcon />,
                     <BridgeSettingsTab room={this.state.room} />,
                     "RoomSettingsBridges",
+                ),
+            );
+        }
+
+        if (SettingsStore.getValue("feature_image_packs") && roomHasImagePacks(this.state.room)) {
+            tabs.push(
+                new Tab(
+                    RoomSettingsTab.ImagePacks,
+                    _td("room_settings|image_packs|title"),
+                    <ReactionIcon />,
+                    <ImagePacksRoomSettingsTab room={this.state.room} />,
                 ),
             );
         }

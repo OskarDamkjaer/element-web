@@ -117,6 +117,15 @@
             "title": "This device cannot be used"
         }
     },
+    "image_packs": {
+        "image_count": {
+            "one": "%(count)s image",
+            "other": "%(count)s images"
+        },
+        "not_encrypted": "Images from packs aren't encrypted, so your homeserver can see them.",
+        "usage_emoji": "Emoji",
+        "usage_stickers": "Stickers"
+    },
     "integration_manager": {
         "invite_and_share_history": "Invite and share history",
         "invite_description": "Integration manager wants to invite %(userId)s to <b>%(roomName)s</b>.",

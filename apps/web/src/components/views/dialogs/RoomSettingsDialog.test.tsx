@@ -27,6 +27,10 @@ import MatrixClientContext from "../../../contexts/MatrixClientContext";
 import SettingsStore from "../../../settings/SettingsStore";
 import { UIFeature } from "../../../settings/UIFeature";
 import DMRoomMap from "../../../utils/DMRoomMap";
+import { getRoomImagePacks } from "../../../imagepacks/getRoomImagePacks";
+import { type ImagePack } from "../../../imagepacks/ImagePack";
+
+vi.mock("../../../imagepacks/getRoomImagePacks", () => ({ getRoomImagePacks: vi.fn().mockReturnValue([]) }));
 
 describe("<RoomSettingsDialog />", () => {
     const userId = "@alice:server.org";
@@ -38,6 +42,7 @@ describe("<RoomSettingsDialog />", () => {
         getLocalAliases: vi.fn().mockResolvedValue({ aliases: [] }),
         getRoomDirectoryVisibility: vi.fn().mockResolvedValue({ visibility: Visibility.Private }),
         getOrCreateFilter: vi.fn(),
+        baseUrl: "https://server.org",
     });
 
     const roomId = "!room:server.org";
@@ -63,6 +68,7 @@ describe("<RoomSettingsDialog />", () => {
         sdkContext._client = mockClient;
 
         vi.spyOn(SettingsStore, "getValue").mockReset().mockReturnValue(false);
+        vi.mocked(getRoomImagePacks).mockReturnValue([]);
 
         const dmRoomMap = {
             getUserIdForRoomId: vi.fn(),
@@ -166,6 +172,47 @@ describe("<RoomSettingsDialog />", () => {
             );
             getComponent();
             expect(screen.getByTestId("settings-tab-ROOM_ADVANCED_TAB")).toBeInTheDocument();
+        });
+    });
+
+    describe("image packs", () => {
+        const pack = (): ImagePack => ({
+            roomId,
+            stateKey: "",
+            displayName: "Party pack",
+            usage: [],
+            images: [{ shortcode: "wave", url: "mxc://server/wave" }],
+            isEnabledGlobally: false,
+        });
+
+        const enableImagePacks = (): void => {
+            vi.spyOn(SettingsStore, "getValue").mockImplementation(
+                (settingName) => settingName === "feature_image_packs",
+            );
+        };
+
+        it("lists the room's packs when enabled", () => {
+            enableImagePacks();
+            vi.mocked(getRoomImagePacks).mockReturnValue([pack()]);
+            getComponent();
+
+            fireEvent.click(screen.getByTestId("settings-tab-ROOM_IMAGE_PACKS_TAB"));
+
+            expect(screen.getByRole("heading", { name: "Emoji and stickers" })).toBeInTheDocument();
+            expect(screen.getByText("Party pack")).toBeInTheDocument();
+            expect(screen.getByText(":wave:")).toBeInTheDocument();
+        });
+
+        it("does not render when the room defines no packs", () => {
+            enableImagePacks();
+            getComponent();
+            expect(screen.queryByTestId("settings-tab-ROOM_IMAGE_PACKS_TAB")).not.toBeInTheDocument();
+        });
+
+        it("does not render when disabled", () => {
+            vi.mocked(getRoomImagePacks).mockReturnValue([pack()]);
+            getComponent();
+            expect(screen.queryByTestId("settings-tab-ROOM_IMAGE_PACKS_TAB")).not.toBeInTheDocument();
         });
     });
 
