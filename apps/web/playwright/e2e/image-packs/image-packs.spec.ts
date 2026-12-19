@@ -167,10 +167,18 @@ test.describe("Image packs", () => {
         await dialog.getByRole("button", { name: "Create pack" }).click();
         await expect(dialog.getByText("Emoji · 0 images")).toBeVisible();
 
-        await dialog
-            .getByLabel("Add images to Squares")
-            .setInputFiles({ name: "Green square.png", mimeType: "image/png", buffer: EMOTICON });
+        await dialog.getByLabel("Add images to Squares").setInputFiles([
+            { name: "Green square.png", mimeType: "image/png", buffer: EMOTICON },
+            { name: "flash.gif", mimeType: "image/gif", buffer: STICKER },
+        ]);
         const squares = dialog.getByRole("list", { name: "Squares" });
+        await expect(squares.getByRole("textbox", { name: "Shortcode of :flash:" })).toBeVisible();
+        // The animated image is uploaded as it is, with its size
+        const flash = await app.client.evaluate((client) => {
+            const room = client.getRooms().find((r) => r.name === "Image packs")!;
+            return room.currentState.getStateEvents("m.room.image_pack", "squares")!.getContent().images.flash;
+        });
+        expect(flash.info).toEqual({ w: 32, h: 32, mimetype: "image/gif", size: STICKER.length });
         const shortcode = squares.getByRole("textbox", { name: "Shortcode of :Green_square:" });
         await expect(shortcode).toBeVisible();
 
