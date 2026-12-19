@@ -240,7 +240,7 @@ describe("<SendMessageComposer/>", () => {
             });
 
             const img = await screen.findByRole("img", { name: "A waving cat" });
-            expect(img.closest("span")).toHaveTextContent(":wave:");
+            expect(img).toHaveAttribute("data-mx-part-text", ":wave:");
         });
 
         it("renders text and placeholder correctly", () => {

@@ -12,6 +12,7 @@ import { describe, it, expect } from "vitest";
 
 import { EmojiPart, PlainPart, Type } from "./parts";
 import { createPartCreator } from "./__mocks__";
+import { getTextlessPartText } from "./render";
 
 describe("editor/parts", () => {
     describe("appendUntilRejected", () => {
@@ -48,16 +49,17 @@ describe("editor/parts", () => {
             expect(part.text).toBe(":wave:");
         });
 
-        it("renders an image with the text hidden next to it", () => {
+        it("renders a non-editable image holding its text in an attribute", () => {
             const node = emoticon().toDOMNode() as HTMLElement;
+            expect(node.nodeName).toBe("IMG");
             expect(node.className).toBe("mx_EmoticonPart");
             expect(node.getAttribute("contenteditable")).toBe("false");
+            // nothing inside it, so the browser can't put the caret within the part
+            expect(node.childNodes).toHaveLength(0);
+            expect(getTextlessPartText(node)).toBe(":wave:");
             expect(node.title).toBe(":wave:");
-            expect(node.textContent).toBe(":wave:");
-
-            const img = node.querySelector("img")!;
-            expect(img.getAttribute("alt")).toBe("A waving hand");
-            expect(img.getAttribute("src")).toMatch(
+            expect(node.getAttribute("alt")).toBe("A waving hand");
+            expect(node.getAttribute("src")).toMatch(
                 /^https:\/\/server\/_matrix\/.*\/thumbnail\/server\/wave\?.*height=32/,
             );
         });
@@ -68,9 +70,9 @@ describe("editor/parts", () => {
             expect(other.canUpdateDOMNode(node)).toBe(true);
             other.updateDOMNode(node);
             expect(node.title).toBe(":smile:");
-            expect(node.textContent).toBe(":smile:");
-            expect(node.querySelector("img")!.getAttribute("alt")).toBe(":smile:");
-            expect(node.querySelector("img")!.getAttribute("src")).toContain("/server/smile");
+            expect(getTextlessPartText(node)).toBe(":smile:");
+            expect(node.getAttribute("alt")).toBe(":smile:");
+            expect(node.getAttribute("src")).toContain("/server/smile");
         });
 
         it("doesn't update the node of another part", () => {

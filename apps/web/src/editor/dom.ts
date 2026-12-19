@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
-import { CARET_NODE_CHAR, isCaretNode } from "./render";
+import { CARET_NODE_CHAR, getTextlessPartText, isCaretNode } from "./render";
 import DocumentOffset from "./offset";
 import type EditorModel from "./model";
 import type Range from "./range";
@@ -111,6 +111,13 @@ function getCaret(node: Node | null, offsetToNode: number, offsetWithinNode: num
     if (!node) {
         return new DocumentOffset(0, false);
     }
+    const textlessPartText = getTextlessPartText(node);
+    if (textlessPartText !== undefined) {
+        // The selection is at an element without children, such as the image of an emoticon,
+        // so it is either before or after the whole part.
+        const isAfter = offsetWithinNode > 0;
+        return new DocumentOffset(offsetToNode + (isAfter ? textlessPartText.length : 0), isAfter);
+    }
     let atNodeEnd = offsetWithinNode === node.textContent?.length;
     if (node.nodeType === Node.TEXT_NODE && isCaretNode(node.parentElement)) {
         const nodeValue = node.nodeValue || "";
@@ -154,7 +161,7 @@ function getTextAndOffsetToNode(
             }
             text += "\n";
         }
-        const nodeText = node.nodeType === Node.TEXT_NODE && getTextNodeValue(node);
+        const nodeText = node.nodeType === Node.TEXT_NODE ? getTextNodeValue(node) : getTextlessPartText(node);
         if (nodeText) {
             if (!foundNode) {
                 offsetToNode += nodeText.length;

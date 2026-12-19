@@ -20,6 +20,7 @@ import { Action } from "../dispatcher/actions";
 import SettingsStore from "../settings/SettingsStore";
 import { getFirstGrapheme, graphemeSegmenter } from "../utils/strings";
 import { getEmoticonThumbnailUrl } from "../imagepacks/getEmoticonThumbnailUrl";
+import { PART_TEXT_ATTRIBUTE } from "./render";
 
 const REGIONAL_EMOJI_SEPARATOR = String.fromCodePoint(0x200b);
 
@@ -463,28 +464,25 @@ export class EmoticonPart extends BasePart implements IEmoticonPart {
     }
 
     public toDOMNode(): Node {
-        // The text stays in the DOM, hidden, so that the editor finds the part's text when reading the DOM back.
-        const text = document.createElement("span");
-        text.className = "mx_EmoticonPart_text";
-        text.setAttribute("aria-hidden", "true");
-        const container = document.createElement("span");
-        container.className = "mx_EmoticonPart";
-        container.setAttribute("contentEditable", "false");
-        container.append(document.createElement("img"), text);
-        this.updateDOMNode(container);
-        return container;
+        // Only an image, with nothing inside it, so that the browser can't put the caret within the part.
+        // The editor reads the part's text from an attribute instead.
+        const img = document.createElement("img");
+        img.className = "mx_EmoticonPart";
+        img.setAttribute("contentEditable", "false");
+        img.draggable = false;
+        this.updateDOMNode(img);
+        return img;
     }
 
     public updateDOMNode(node: HTMLElement): void {
-        const [img, text] = node.childNodes as NodeListOf<HTMLElement>;
         if (node.title !== this.text) node.title = this.text;
-        if (img.getAttribute("src") !== this.src) img.setAttribute("src", this.src);
-        if (img.getAttribute("alt") !== this.alt) img.setAttribute("alt", this.alt);
-        if (text.textContent !== this.text) text.textContent = this.text;
+        if (node.getAttribute(PART_TEXT_ATTRIBUTE) !== this.text) node.setAttribute(PART_TEXT_ATTRIBUTE, this.text);
+        if (node.getAttribute("src") !== this.src) node.setAttribute("src", this.src);
+        if (node.getAttribute("alt") !== this.alt) node.setAttribute("alt", this.alt);
     }
 
     public canUpdateDOMNode(node: HTMLElement): boolean {
-        return node.nodeName === "SPAN" && node.className === "mx_EmoticonPart";
+        return node.nodeName === "IMG" && node.className === "mx_EmoticonPart";
     }
 
     public get type(): IEmoticonPart["type"] {

@@ -53,6 +53,22 @@ export function isCaretNode(node?: Node | null): node is HTMLElement {
     return !!node && node instanceof HTMLElement && node.tagName === "SPAN" && node.className === "caretNode";
 }
 
+/**
+ * The attribute holding the text of a part that is shown as an element without any text in it,
+ * such as a custom emoticon shown as an image.
+ */
+export const PART_TEXT_ATTRIBUTE = "data-mx-part-text";
+
+/**
+ * Get the text of a part that is shown as an element without any text in it.
+ *
+ * @param node - A node of the editor.
+ * @returns The text of the part, or undefined if the node is not such an element.
+ */
+export function getTextlessPartText(node: Node): string | undefined {
+    return node instanceof HTMLElement ? (node.getAttribute(PART_TEXT_ATTRIBUTE) ?? undefined) : undefined;
+}
+
 function removeNextSiblings(node: ChildNode | null): void {
     if (!node) {
         return;
