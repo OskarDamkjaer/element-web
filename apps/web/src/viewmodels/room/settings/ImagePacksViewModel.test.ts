@@ -15,8 +15,10 @@ import { ImagePacksViewModel } from "./ImagePacksViewModel";
 import { IMAGE_PACK_ROOMS_EVENT_TYPE, ROOM_IMAGE_PACK_EVENT_TYPE } from "../../../@types/image-packs";
 import { mediaFromMxc } from "../../../customisations/Media";
 import Modal from "../../../Modal";
+import { shrinkImage } from "../../../imagepacks/shrinkImage";
 
 vi.mock("../../../imagepacks/getImageSize", () => ({ getImageSize: vi.fn().mockResolvedValue({ w: 64, h: 48 }) }));
+vi.mock("../../../imagepacks/shrinkImage", () => ({ shrinkImage: vi.fn() }));
 
 describe("ImagePacksViewModel", () => {
     const client = stubClient();
@@ -47,6 +49,9 @@ describe("ImagePacksViewModel", () => {
         vi.mocked(client.setAccountData).mockClear().mockResolvedValue({});
         vi.mocked(client.getAccountData).mockReturnValue(undefined);
         vi.mocked(client.uploadContent).mockReset();
+        vi.mocked(shrinkImage)
+            .mockReset()
+            .mockImplementation(async (file) => file);
     });
 
     afterEach(() => {
@@ -321,6 +326,64 @@ describe("ImagePacksViewModel", () => {
 
             expect(client.sendStateEvent).not.toHaveBeenCalled();
             expect(vm.getSnapshot()).toMatchObject({ isBusy: false, error: "The images couldn't be added." });
+        });
+
+        it("uploads the scaled down image", async () => {
+            addPack(room, "a", { images: {} });
+            const small = png("small.png");
+            vi.mocked(shrinkImage).mockResolvedValue(small);
+            vi.mocked(client.uploadContent).mockResolvedValue({ content_uri: "mxc://server/new" });
+            vm = new ImagePacksViewModel({ room });
+
+            vm.addImages("a", [new File(["a large image"], "large.png", { type: "image/png" })]);
+            await flushPromises();
+
+            expect(client.uploadContent).toHaveBeenCalledWith(small);
+            const content = vi.mocked(client.sendStateEvent).mock.calls[0][2] as IContent;
+            expect(content.images.large.info.size).toBe(small.size);
+        });
+
+        it("uploads nothing when one of the images is too large", async () => {
+            addPack(room, "a", { images: {} });
+            const large = png("large.gif");
+            Object.defineProperty(large, "size", { value: 5 * 1024 * 1024 + 1 });
+            vm = new ImagePacksViewModel({ room });
+
+            vm.addImages("a", [png("wave.png"), large]);
+            await flushPromises();
+
+            expect(client.uploadContent).not.toHaveBeenCalled();
+            expect(client.sendStateEvent).not.toHaveBeenCalled();
+            expect(vm.getSnapshot()).toMatchObject({
+                isBusy: false,
+                error: "large.gif is too large. Images can be up to 5 MB.",
+            });
+        });
+
+        it("uploads nothing when the pack has no room for the images", async () => {
+            addPack(room, "a", { images: { wave: { url: "mxc://server/wave", body: "a".repeat(59700) } } });
+            vm = new ImagePacksViewModel({ room });
+
+            vm.addImages("a", [png("one.png"), png("two.png")]);
+            await flushPromises();
+
+            expect(client.uploadContent).not.toHaveBeenCalled();
+            expect(vm.getSnapshot()).toMatchObject({
+                isBusy: false,
+                error: "This pack is full. Create another pack for more images.",
+            });
+        });
+
+        it("leaves the pack alone when the images turn out not to fit in it", async () => {
+            addPack(room, "a", { images: { wave: { url: "mxc://server/wave", body: "a".repeat(59700) } } });
+            vi.mocked(client.uploadContent).mockResolvedValue({ content_uri: `mxc://server/${"a".repeat(300)}` });
+            vm = new ImagePacksViewModel({ room });
+
+            vm.addImages("a", [png("one.png")]);
+            await flushPromises();
+
+            expect(client.sendStateEvent).not.toHaveBeenCalled();
+            expect(vm.getSnapshot().error).toBe("This pack is full. Create another pack for more images.");
         });
 
         it("shows an error when none of the files are images", async () => {

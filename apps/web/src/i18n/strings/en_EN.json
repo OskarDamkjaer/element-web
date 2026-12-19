@@ -2252,7 +2252,9 @@
         "image_packs": {
             "delete_pack_description": "This deletes %(pack)s and its images for everyone in the room.",
             "delete_pack_title": "Delete pack?",
+            "error_pack_full": "This pack is full. Create another pack for more images.",
             "error_save": "The change couldn't be saved.",
+            "error_too_large": "%(fileName)s is too large. Images can be up to %(limit)s.",
             "error_upload": "The images couldn't be added.",
             "title": "Emoji and stickers"
         },

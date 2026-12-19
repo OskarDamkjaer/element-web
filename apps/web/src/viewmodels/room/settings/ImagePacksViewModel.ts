@@ -25,6 +25,8 @@ import { getRoomImagePacks } from "../../../imagepacks/getRoomImagePacks";
 import { isPackUsableAs } from "../../../imagepacks/ImagePack";
 import { getShortcodeForFile } from "../../../imagepacks/getShortcodeForFile";
 import { getImageSize } from "../../../imagepacks/getImageSize";
+import { shrinkImage } from "../../../imagepacks/shrinkImage";
+import { fileSize } from "../../../utils/FileUtils";
 import { mediaFromMxc } from "../../../customisations/Media";
 import {
     IMAGE_PACK_ROOMS_EVENT_TYPE,
@@ -45,6 +47,17 @@ export interface Props {
 
 // What the spec allows in a shortcode
 const SHORTCODE_REGEX = /^[A-Za-z0-9_-]{1,100}$/;
+
+// The largest file in bytes that can be added to a pack. Still images are scaled down first, so this is mostly
+// for animated ones.
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+
+// The largest content in bytes that a pack can have. Events can't be over 65536 bytes with everything around
+// their content, so this leaves some room.
+const MAX_PACK_SIZE = 60000;
+
+// Roughly how many bytes an image adds to the content of a pack
+const IMAGE_SIZE_ESTIMATE = 200;
 
 /**
  * View model of the list of the emoji and sticker packs that a room defines, and of the changes made to them.
@@ -157,22 +170,39 @@ export class ImagePacksViewModel
             const images = files.filter((file) => file.type.startsWith("image/"));
             if (images.length === 0) throw new Error("None of the files are images");
 
-            // The images aren't encrypted, even in an encrypted room, as packs can't be either
-            const added: [File, ImagePackImageContent][] = [];
+            // Stop before uploading anything if the pack has no room for the images
+            const estimate = contentSize(this.getPackContent(packId)) + images.length * IMAGE_SIZE_ESTIMATE;
+            if (estimate > MAX_PACK_SIZE) return _t("room_settings|image_packs|error_pack_full");
+
+            const uploads: File[] = [];
             for (const file of images) {
-                const upload = await stripFileMetadataIfEnabled(file);
+                const upload = await stripFileMetadataIfEnabled(await shrinkImage(file));
+                if (upload.size > MAX_IMAGE_SIZE) {
+                    return _t("room_settings|image_packs|error_too_large", {
+                        fileName: file.name,
+                        limit: fileSize(MAX_IMAGE_SIZE),
+                    });
+                }
+                uploads.push(upload);
+            }
+
+            // The images aren't encrypted, even in an encrypted room, as packs can't be either
+            const added: ImagePackImageContent[] = [];
+            for (const upload of uploads) {
                 const size = await getImageSize(upload);
                 const { content_uri: url } = await this.props.room.client.uploadContent(upload);
-                added.push([file, { url, info: { ...size, mimetype: upload.type, size: upload.size } }]);
+                added.push({ url, info: { ...size, mimetype: upload.type, size: upload.size } });
             }
 
             // Read the pack after the uploads, to keep any changes made to it in the meantime
             const content = this.getPackContent(packId);
             const packImages = { ...content.images };
-            for (const [file, image] of added) {
-                packImages[getShortcodeForFile(file.name, new Set(Object.keys(packImages)))] = image;
-            }
-            await this.sendPack(packId, { ...content, images: packImages });
+            added.forEach((image, i) => {
+                packImages[getShortcodeForFile(images[i].name, new Set(Object.keys(packImages)))] = image;
+            });
+            const newContent = { ...content, images: packImages };
+            if (contentSize(newContent) > MAX_PACK_SIZE) return _t("room_settings|image_packs|error_pack_full");
+            await this.sendPack(packId, newContent);
         });
     };
 
@@ -204,12 +234,13 @@ export class ImagePacksViewModel
 
     /**
      * Make a change, with the view kept from making others meanwhile. If it fails, the view shows the error message.
+     * A change that can't be made for a reason worth telling returns its own error message.
      */
-    private async save(errorMessage: string, change: () => Promise<void>): Promise<void> {
+    private async save(errorMessage: string, change: () => Promise<string | void>): Promise<void> {
         this.snapshot.merge({ isBusy: true, error: undefined });
         try {
-            await change();
-            this.snapshot.merge({ isBusy: false });
+            const error = await change();
+            this.snapshot.merge({ isBusy: false, error: error || undefined });
         } catch (error) {
             logger.error("Failed to change the image packs", error);
             this.snapshot.merge({ isBusy: false, error: errorMessage });
@@ -250,6 +281,13 @@ export class ImagePacksViewModel
         for (let i = 2; taken.has(stateKey); i++) stateKey = `${base}-${i}`;
         return stateKey;
     }
+}
+
+/**
+ * Get the size in bytes of the content of a pack as it is sent.
+ */
+function contentSize(content: RoomImagePackEventContent): number {
+    return new TextEncoder().encode(JSON.stringify(content)).length;
 }
 
 function isObject(value: unknown): value is Record<string, any> {

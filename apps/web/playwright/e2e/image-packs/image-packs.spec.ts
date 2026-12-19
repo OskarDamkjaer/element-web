@@ -167,18 +167,33 @@ test.describe("Image packs", () => {
         await dialog.getByRole("button", { name: "Create pack" }).click();
         await expect(dialog.getByText("Emoji · 0 images")).toBeVisible();
 
+        // An image larger than a sticker needs to be
+        const large = await page.evaluate(async () => {
+            const canvas = document.createElement("canvas");
+            canvas.width = 1024;
+            canvas.height = 256;
+            const context = canvas.getContext("2d")!;
+            context.fillStyle = "purple";
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), "image/png"));
+            return Array.from(new Uint8Array(await blob.arrayBuffer()));
+        });
+
         await dialog.getByLabel("Add images to Squares").setInputFiles([
             { name: "Green square.png", mimeType: "image/png", buffer: EMOTICON },
             { name: "flash.gif", mimeType: "image/gif", buffer: STICKER },
+            { name: "banner.png", mimeType: "image/png", buffer: Buffer.from(large) },
         ]);
         const squares = dialog.getByRole("list", { name: "Squares" });
         await expect(squares.getByRole("textbox", { name: "Shortcode of :flash:" })).toBeVisible();
-        // The animated image is uploaded as it is, with its size
-        const flash = await app.client.evaluate((client) => {
+        const images = await app.client.evaluate((client) => {
             const room = client.getRooms().find((r) => r.name === "Image packs")!;
-            return room.currentState.getStateEvents("m.room.image_pack", "squares")!.getContent().images.flash;
+            return room.currentState.getStateEvents("m.room.image_pack", "squares")!.getContent().images;
         });
-        expect(flash.info).toEqual({ w: 32, h: 32, mimetype: "image/gif", size: STICKER.length });
+        // The animated image is uploaded as it is, with its size
+        expect(images.flash.info).toEqual({ w: 32, h: 32, mimetype: "image/gif", size: STICKER.length });
+        // The large image is scaled down
+        expect(images.banner.info).toMatchObject({ w: 512, h: 128, mimetype: "image/png" });
         const shortcode = squares.getByRole("textbox", { name: "Shortcode of :Green_square:" });
         await expect(shortcode).toBeVisible();
 
