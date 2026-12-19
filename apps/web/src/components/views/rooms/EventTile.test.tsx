@@ -49,6 +49,8 @@ import { Action } from "../../../dispatcher/actions";
 import PinningUtils from "../../../utils/PinningUtils";
 import { Layout } from "../../../settings/enums/Layout";
 import { ScopedRoomContextProvider } from "../../../contexts/ScopedRoomContext.tsx";
+import { MediaPreviewValue } from "../../../@types/media_preview";
+import MediaPreviewConfigController from "../../../settings/controllers/MediaPreviewConfigController";
 import SettingsStore from "../../../settings/SettingsStore";
 import { RoomPermalinkCreator } from "../../../utils/permalinks/Permalinks";
 import PlatformPeg from "../../../PlatformPeg";
@@ -881,7 +883,11 @@ describe("EventTile", () => {
         it.each(["feature_image_packs", "feature_render_reaction_images"])(
             "renders reactions with mxc:// keys as images with %s",
             (feature) => {
-                vi.spyOn(SettingsStore, "getValue").mockImplementation((settingName) => settingName === feature);
+                vi.spyOn(SettingsStore, "getValue").mockImplementation((settingName) =>
+                    settingName === "mediaPreviewConfig"
+                        ? { ...MediaPreviewConfigController.default, media_previews: MediaPreviewValue.On }
+                        : settingName === feature,
+                );
                 const key = "mxc://example.org/wave";
                 const bobReaction = makeReactionEvent(room.roomId, mxEvent.getId()!, "@bob:example.org", key);
                 const getRelationsForEvent = vi.fn().mockReturnValue(makeRelations(new Map([[key, [bobReaction]]])));
@@ -894,6 +900,26 @@ describe("EventTile", () => {
                 expect(button.querySelector("img")?.getAttribute("src")).toContain("/example.org/wave");
             },
         );
+
+        it("shows the shortcode of a custom reaction, not its image, with image packs and media previews off", () => {
+            vi.spyOn(SettingsStore, "getValue").mockImplementation((settingName) =>
+                settingName === "mediaPreviewConfig"
+                    ? { ...MediaPreviewConfigController.default, media_previews: MediaPreviewValue.Off }
+                    : settingName === "feature_image_packs",
+            );
+            const key = "mxc://example.org/wave";
+            const bobReaction = makeReactionEvent(room.roomId, mxEvent.getId()!, "@bob:example.org", key);
+            bobReaction.getContent()["com.beeper.reaction.shortcode"] = "wave";
+            const getRelationsForEvent = vi.fn().mockReturnValue(makeRelations(new Map([[key, [bobReaction]]])));
+
+            getComponent({ showReactions: true, getRelationsForEvent }, TimelineRenderingType.Room, {
+                canReact: true,
+            });
+
+            const button = screen.getByRole("button", { name: /@bob:example\.org reacted with/ });
+            expect(button.querySelector("img")).toBeNull();
+            expect(button).toHaveTextContent(":wave:");
+        });
 
         it("does not render reactions with mxc:// keys as images with both features off", () => {
             const key = "mxc://example.org/wave";

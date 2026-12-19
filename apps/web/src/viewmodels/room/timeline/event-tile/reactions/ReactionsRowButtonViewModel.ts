@@ -18,7 +18,7 @@ import SettingsStore from "../../../../../settings/SettingsStore";
 import { formatList } from "../../../../../utils/FormattingUtils";
 import dis from "../../../../../dispatcher/dispatcher";
 import { ReactionsRowButtonTooltipViewModel } from "./ReactionsRowButtonTooltipViewModel";
-import { REACTION_SHORTCODE_KEY } from "./reactionShortcode";
+import { getReactionShortcode, REACTION_SHORTCODE_KEY } from "./reactionShortcode";
 
 export interface ReactionsRowButtonViewModelProps {
     /**
@@ -57,6 +57,10 @@ export interface ReactionsRowButtonViewModelProps {
      * Whether to render custom image reactions.
      */
     customReactionImagesEnabled?: boolean;
+    /**
+     * Whether to keep from loading the images of custom reactions, and show their shortcodes instead.
+     */
+    customReactionImagesHidden?: boolean;
 }
 
 export class ReactionsRowButtonViewModel
@@ -76,7 +80,8 @@ export class ReactionsRowButtonViewModel
         props: ReactionsRowButtonViewModelProps,
         hoveredOrFocused: boolean,
     ): string | undefined => {
-        if (!props.customReactionImagesEnabled || !props.content.startsWith("mxc://")) return undefined;
+        if (!props.customReactionImagesEnabled || props.customReactionImagesHidden) return undefined;
+        if (!props.content.startsWith("mxc://")) return undefined;
         const animated = hoveredOrFocused || SettingsStore.getValue("autoplayGifs");
         return mediaFromMxc(props.content).getThumbnailOfSourceHttp(16, 16, "scale", animated) ?? undefined;
     };
@@ -108,8 +113,7 @@ export class ReactionsRowButtonViewModel
                 const member = room.getMember(reactionEvent.getSender()!);
                 senders.push(member?.name || reactionEvent.getSender()!);
                 customReactionName =
-                    (customReactionImagesEnabled && REACTION_SHORTCODE_KEY.findIn(reactionEvent.getContent())) ||
-                    undefined;
+                    (customReactionImagesEnabled && getReactionShortcode(reactionEvent.getContent())) || undefined;
             }
 
             const reactors = formatList(senders, 6);
@@ -128,8 +132,11 @@ export class ReactionsRowButtonViewModel
             ? customReactionName || _t("timeline|reactions|custom_reaction_fallback_label")
             : undefined;
 
+        // A custom reaction whose image is hidden shows its shortcode, which says more than its URL
+        const isHiddenImage = props.customReactionImagesHidden && content.startsWith("mxc://");
+
         const snapshot = {
-            content,
+            content: isHiddenImage && customReactionName ? `:${customReactionName.replace(/^:|:$/g, "")}:` : content,
             count,
             className,
             ariaLabel,
@@ -188,6 +195,16 @@ export class ReactionsRowButtonViewModel
         );
     }
 
+    /**
+     * Set whether to keep from loading the images of custom reactions.
+     */
+    public setCustomReactionImagesHidden(customReactionImagesHidden: boolean): void {
+        this.props = { ...this.props, customReactionImagesHidden };
+        this.setSnapshot(
+            ReactionsRowButtonViewModel.computeSnapshot(this.props, this.tooltipVm, this.hoveredOrFocused),
+        );
+    }
+
     public setCount(count: number): void {
         this.props = { ...this.props, count };
         this.snapshot.merge({ count });
@@ -219,7 +236,7 @@ export class ReactionsRowButtonViewModel
 
         // A custom reaction keeps the shortcode that the others sent it with, so that clients can show it as text.
         const shortcode = content.startsWith("mxc://")
-            ? reactionEvents.map((event) => REACTION_SHORTCODE_KEY.findIn<string>(event.getContent())).find(Boolean)
+            ? reactionEvents.map((event) => getReactionShortcode(event.getContent())).find(Boolean)
             : undefined;
 
         void client.sendEvent(mxEvent.getRoomId()!, EventType.Reaction, {
@@ -228,7 +245,7 @@ export class ReactionsRowButtonViewModel
                 event_id: mxEvent.getId()!,
                 key: content,
             },
-            ...(typeof shortcode === "string" ? { [REACTION_SHORTCODE_KEY.unstable!]: shortcode } : {}),
+            ...(shortcode ? { [REACTION_SHORTCODE_KEY.unstable!]: shortcode } : {}),
         });
         dis.dispatch({ action: "message_sent" });
     };

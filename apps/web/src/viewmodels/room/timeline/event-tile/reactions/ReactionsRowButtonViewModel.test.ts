@@ -235,6 +235,47 @@ describe("ReactionsRowButtonViewModel", () => {
         });
     });
 
+    it("sends no shortcode when the others sent something that isn't one", () => {
+        const reactionEvent = createReactionEvent("@alice:example.org", "mxc://server/wave");
+        reactionEvent.getContent()["com.beeper.reaction.shortcode"] = { not: "text" };
+        const vm = tearDownAfterTest(
+            new ReactionsRowButtonViewModel(
+                createProps({ content: "mxc://server/wave", reactionEvents: [reactionEvent] }),
+            ),
+        );
+
+        vm.onClick();
+
+        expect(client.sendEvent).toHaveBeenCalledWith(room.roomId, EventType.Reaction, {
+            "m.relates_to": {
+                rel_type: RelationType.Annotation,
+                event_id: mxEvent.getId(),
+                key: "mxc://server/wave",
+            },
+        });
+    });
+
+    it("shows the shortcode of a custom reaction instead of its image when images are hidden", () => {
+        const reactionEvent = createReactionEvent("@alice:example.org", "mxc://example.org/reaction");
+        reactionEvent.getContent()["shortcode"] = "party";
+        const vm = tearDownAfterTest(
+            new ReactionsRowButtonViewModel(
+                createProps({
+                    content: "mxc://example.org/reaction",
+                    reactionEvents: [reactionEvent],
+                    customReactionImagesEnabled: true,
+                    customReactionImagesHidden: true,
+                }),
+            ),
+        );
+
+        expect(vm.getSnapshot()).toMatchObject({ content: ":party:", imageSrc: undefined });
+
+        vm.setCustomReactionImagesHidden(false);
+        expect(vm.getSnapshot().content).toBe("mxc://example.org/reaction");
+        expect(vm.getSnapshot().imageSrc).toContain("reaction.png");
+    });
+
     it("does nothing on click when disabled", () => {
         const vm = tearDownAfterTest(new ReactionsRowButtonViewModel(createProps({ disabled: true })));
 

@@ -15,7 +15,7 @@ import {
 import { _t } from "../../../../../languageHandler";
 import { formatList } from "../../../../../utils/FormattingUtils";
 import { unicodeToShortcode } from "../../../../../HtmlUtils";
-import { REACTION_SHORTCODE_KEY } from "./reactionShortcode";
+import { getReactionShortcode } from "./reactionShortcode";
 
 export interface ReactionsRowButtonTooltipViewModelProps {
     /**
@@ -68,8 +68,7 @@ export class ReactionsRowButtonTooltipViewModel
                 const name = member?.name ?? reactionEvent.getSender()!;
                 senders.push(name);
                 customReactionName =
-                    (customReactionImagesEnabled && REACTION_SHORTCODE_KEY.findIn(reactionEvent.getContent())) ||
-                    undefined;
+                    (customReactionImagesEnabled && getReactionShortcode(reactionEvent.getContent())) || undefined;
             }
 
             const shortName = unicodeToShortcode(content) || customReactionName;

@@ -20,6 +20,7 @@ import ReactionPicker from "../../emojipicker/ReactionPicker";
 import RoomContext from "../../../../contexts/RoomContext";
 import { useMatrixClientContext } from "../../../../contexts/MatrixClientContext";
 import SettingsStore from "../../../../settings/SettingsStore";
+import { useCustomReactionImagesVisible } from "../../../../hooks/useCustomReactionImagesVisible";
 import { isContentActionable } from "../../../../utils/EventUtils";
 import { type EventTileViewModel } from "../../../../viewmodels/room/timeline/event-tile/EventTileViewModel";
 import { ReactionsRowButtonViewModel } from "../../../../viewmodels/room/timeline/event-tile/reactions/ReactionsRowButtonViewModel";
@@ -43,6 +44,8 @@ interface ReactionsRowButtonAdapterProps {
     disabled?: boolean;
     /** Enables rendering custom reaction images. */
     customReactionImagesEnabled?: boolean;
+    /** Keeps the images of custom reactions from loading: their shortcodes are shown instead. */
+    customReactionImagesHidden?: boolean;
 }
 
 /**
@@ -62,8 +65,13 @@ function ReactionsRowButtonAdapter(props: Readonly<ReactionsRowButtonAdapterProp
                 myReactionEvent: props.myReactionEvent,
                 disabled: props.disabled,
                 customReactionImagesEnabled: props.customReactionImagesEnabled,
+                customReactionImagesHidden: props.customReactionImagesHidden,
             }),
     );
+
+    useEffect(() => {
+        vm.setCustomReactionImagesHidden(!!props.customReactionImagesHidden);
+    }, [props.customReactionImagesHidden, vm]);
 
     useEffect(() => {
         vm.setReactionData(props.content, props.reactionEvents, props.customReactionImagesEnabled);
@@ -234,6 +242,9 @@ export function ReactionsRowAdapter({
     // Image packs use `mxc://` URLs as reaction keys, which only make sense shown as images.
     const customReactionImagesEnabled =
         SettingsStore.getValue("feature_render_reaction_images") || SettingsStore.getValue("feature_image_packs");
+    // With image packs, custom reactions are shown without asking for them, so they follow the media settings
+    const imagesVisible = useCustomReactionImagesVisible(roomContext.room);
+    const customReactionImagesHidden = !SettingsStore.getValue("feature_render_reaction_images") && !imagesVisible;
     const items = useMemo((): JSX.Element[] | undefined => {
         const mappedItems = reactionGroups.map(({ content, events }) => {
             // Deduplicate reaction events by sender per Matrix spec.
@@ -254,6 +265,7 @@ export function ReactionsRowAdapter({
                     reactionEvents={deduplicatedEvents}
                     myReactionEvent={myReactionEvent}
                     customReactionImagesEnabled={customReactionImagesEnabled}
+                    customReactionImagesHidden={customReactionImagesHidden}
                     disabled={
                         !roomContext.canReact ||
                         (myReactionEvent && !myReactionEvent.isRedacted() && !roomContext.canSelfRedact)
@@ -272,6 +284,7 @@ export function ReactionsRowAdapter({
         myReactions,
         mxEvent,
         customReactionImagesEnabled,
+        customReactionImagesHidden,
         roomContext.canReact,
         roomContext.canSelfRedact,
         snapshot.showAllButtonVisible,
